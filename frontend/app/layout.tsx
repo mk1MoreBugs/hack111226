@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
-import RoleSwitcher from "@/components/RoleSwitcher";
+import AppProviders from "@/components/AppProviders";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Funnel",
-  description: "Каталог ИИ-решений → управляемая воронка",
+  title: "AI Funnel — маркетплейс ИИ-решений",
+  description: "Диагностика → подбор исполнителя → песочница → эскроу → подтверждённый кейс",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ru">
       <body>
-        <RoleSwitcher />
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );
