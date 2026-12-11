@@ -1,0 +1,40 @@
+from app.core.config import settings
+from app.modules.diagnostic.domain.ports import DiagnosticAgentPort, LLMProviderPort
+from app.modules.diagnostic.infra.llm import GigaChatProvider, LlmDiagnosticAgent, YandexGPTProvider
+from app.modules.diagnostic.infra.stub import StubDiagnosticAgent
+from app.modules.learning.domain.ports import LearningRecommendationPort
+from app.modules.learning.infra.stub import StubLearningRecommender
+from app.modules.matching.domain.ports import MatchingEnginePort, ReputationPort
+from app.modules.matching.infra.stub import RuleBasedMatching, StubReputation
+from app.modules.roadmap.domain.ports import RoadmapBuilderPort
+from app.modules.roadmap.infra.stub import TemplateRoadmapBuilder
+
+
+def make_llm_provider() -> LLMProviderPort:
+    if settings.llm_provider == "yandexgpt":
+        return YandexGPTProvider(
+            api_url=settings.yandexgpt_api_url, api_key=settings.yandexgpt_api_key
+        )
+    return GigaChatProvider(api_url=settings.gigachat_api_url, api_key=settings.gigachat_api_key)
+
+
+def make_diagnostic_agent() -> DiagnosticAgentPort:
+    if settings.diagnostic_agent_impl == "llm":
+        return LlmDiagnosticAgent(make_llm_provider())
+    return StubDiagnosticAgent()
+
+
+def make_matching_engine() -> MatchingEnginePort:
+    return RuleBasedMatching()
+
+
+def make_reputation() -> ReputationPort:
+    return StubReputation()
+
+
+def make_roadmap_builder() -> RoadmapBuilderPort:
+    return TemplateRoadmapBuilder()
+
+
+def make_learning_recommender() -> LearningRecommendationPort:
+    return StubLearningRecommender()
