@@ -7,22 +7,26 @@ import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import { initials, money, percent, relativeTime, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
-import { tonal, useTokens } from "@/lib/theme";
+import { tonal, useTokens, type BrandTokens } from "@/lib/theme";
 import type { Lead, PerformerProfile } from "@/lib/types";
 
-const TONE_COLOR: Record<ChipTone, string> = {
-  neutral: "#64748b",
-  primary: "#4f46e5",
-  success: "#15803d",
-  warning: "#b45309",
-  error: "#dc2626",
-  info: "#0369a1",
+/**
+ * Chip tones resolve against the active theme instead of hardcoded hex values —
+ * a static #4f46e5 label on a dark tonal container only reaches ~2.4:1.
+ */
+const TONE_TOKEN: Record<ChipTone, keyof BrandTokens> = {
+  neutral: "textSecondary",
+  primary: "primary",
+  success: "success",
+  warning: "warning",
+  error: "error",
+  info: "info",
 };
 
 /** MD3-style tonal chip: soft container + strong label, readable in both color modes. */
 export function ToneChip({ tone, label, size = "small", ...rest }: { tone: ChipTone; label: string; size?: "small" | "medium" } & Omit<React.ComponentProps<typeof Chip>, "tone" | "label">) {
   const mode = useTheme().palette.mode;
-  const color = TONE_COLOR[tone];
+  const color = useTokens()[TONE_TOKEN[tone]];
   return (
     <Chip
       size={size}

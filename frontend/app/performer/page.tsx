@@ -138,7 +138,7 @@ export default function PerformerPage() {
     setDialogLead(lead);
     setCoverLetter(
       `Здравствуйте! Задача «${lead.title}» близка к моему опыту: ${caps.technologies?.slice(0, 2).join(", ")}. ` +
-        `Предлагаю начать с песочницы на обезличенных данных и прогнать KPI «${lead.target_kpis[0]?.name ?? "целевой"}». Готов стартовать на этой неделе.`,
+        `Предлагаю начать с пилота на реальных задачах и довести KPI «${lead.target_kpis[0]?.name ?? "целевой"}» до факта. Готов стартовать на этой неделе.`,
     );
     setCadence("weekly");
   };

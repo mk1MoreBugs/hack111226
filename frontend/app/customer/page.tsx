@@ -12,8 +12,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
-  LinearProgress,
   Snackbar,
   Stack,
   Tab,
@@ -25,20 +23,18 @@ import {
 } from "@mui/material";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
-import ErrorRoundedIcon from "@mui/icons-material/ErrorRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithChangesRounded";
-import ScienceRoundedIcon from "@mui/icons-material/ScienceRounded";
 import AssignmentTurnedInRoundedIcon from "@mui/icons-material/AssignmentTurnedInRounded";
 import { alpha, useTheme } from "@mui/material/styles";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
 import { useTable } from "@/lib/useTable";
 import { emitOpenDiagnostics, EV_LEAD_CREATED, onEvent } from "@/lib/events";
-import { demoDatasets, demoLeads, demoMilestones, demoPilots, demoRunResults } from "@/lib/demoData";
+import { demoLeads, demoMilestones, demoPilots } from "@/lib/demoData";
 import { getSupabase, tryRemote } from "@/lib/supabase";
 import { compactMoney, formatKpiValue, money, percent, statusMeta, MILESTONE_STATUS } from "@/lib/format";
-import { tonal, useTokens } from "@/lib/theme";
-import type { Lead, Milestone, Pilot, SandboxDataset, SandboxRunResult } from "@/lib/types";
+import { contrastOn, tonal, useTokens } from "@/lib/theme";
+import type { Lead, Milestone, Pilot } from "@/lib/types";
 
 type LeadFilter = "all" | "draft" | "open" | "pilot";
 
@@ -59,8 +55,6 @@ export default function CustomerPage() {
   const leads = useTable<Lead>("leads", demoLeads, { order: { column: "created_at", ascending: false } });
   const pilots = useTable<Pilot>("pilots", demoPilots);
   const milestones = useTable<Milestone>("milestones", demoMilestones, { order: { column: "seq", ascending: true } });
-  const datasets = useTable<SandboxDataset>("sandbox_datasets", demoDatasets);
-  const runs = useTable<SandboxRunResult>("sandbox_run_results", demoRunResults, { order: { column: "created_at", ascending: false } });
 
   // New drafts produced by the global AI-diagnostics dialog land here immediately.
   React.useEffect(
@@ -83,7 +77,7 @@ export default function CustomerPage() {
       case "open":
         return leads.data.filter((lead) => ["published", "matching", "awarded"].includes(lead.status));
       case "pilot":
-        return leads.data.filter((lead) => ["in_sandbox", "in_pilot", "closed"].includes(lead.status));
+        return leads.data.filter((lead) => ["in_pilot", "closed"].includes(lead.status));
       default:
         return leads.data;
     }
@@ -154,7 +148,6 @@ export default function CustomerPage() {
         <Tabs value={tab} onChange={(_e, v: number) => setTab(v)} variant={isSmall ? "scrollable" : "standard"} scrollButtons="auto">
           <Tab label={`Заявки (${leads.data.length})`} />
           <Tab label="Пилоты и эскроу" />
-          <Tab label="Песочница" />
         </Tabs>
       </Box>
 
@@ -226,49 +219,6 @@ export default function CustomerPage() {
               />
             </>
           )}
-        </Stack>
-      )}
-
-      {/* Sandbox tab */}
-      {tab === 2 && (
-        <Stack spacing={2.5}>
-          <SectionHeader title="Датасеты песочницы" subtitle="Обезличенные и синтетические данные для честного прогона до рабочего контура" />
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
-            {datasets.data.map((ds) => (
-              <Card key={ds.id} variant="outlined">
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack direction="row" spacing={1} sx={{ mb: 1, flexWrap: "wrap", gap: 0.75 }}>
-                    <Chip size="small" label={ds.industry} sx={{ bgcolor: tonal(tokens.info, 0.12), color: tokens.info, fontWeight: 600 }} />
-                    {ds.is_anonymized && <Chip size="small" label="обезличен" variant="outlined" sx={{ borderRadius: "10px" }} />}
-                  </Stack>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
-                    {ds.title}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Поля: {Array.isArray(ds.schema.fields) ? ds.schema.fields.join(", ") : "—"}
-                  </Typography>
-                </CardContent>
-              </Card>
-            ))}
-          </Box>
-
-          <SectionHeader title="Результаты прогонов" subtitle="Сравнение плана и факта по каждому KPI — основание для приёмки" />
-          {runs.data.slice(0, 1).map((run) => (
-            <Card key={run.id} variant="outlined">
-              <CardContent sx={{ p: { xs: 2, sm: 2.5 } }}>
-                <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 2, flexWrap: "wrap", gap: 1 }}>
-                  <Chip size="small" icon={<ScienceRoundedIcon />} label="Прогон" sx={{ fontWeight: 600 }} />
-                  <Chip size="small" label={`точность ${percent(Number(run.accuracy), 1)}`} sx={{ bgcolor: tonal(tokens.success, 0.12), color: tokens.success, fontWeight: 600 }} />
-                  {run.latency_ms !== null && <Chip size="small" label={`${run.latency_ms} мс`} variant="outlined" sx={{ borderRadius: "10px" }} />}
-                </Stack>
-                <Stack divider={<Divider flexItem sx={{ my: 1 }} />} spacing={0.5}>
-                  {run.metrics.map((metric) => (
-                    <MetricPlanFact key={metric.code} metric={metric} />
-                  ))}
-                </Stack>
-              </CardContent>
-            </Card>
-          ))}
         </Stack>
       )}
 
@@ -351,6 +301,7 @@ function StepperTimeline({ milestones, activeStep, onConfirm }: StepperTimelineP
             const meta = statusMeta(MILESTONE_STATUS, m.status);
             const done = m.status === "released";
             const actionable = m.status === "kpi_submitted";
+            const railBg = done ? tokens.success : actionable ? tokens.primary : tokens.surfaceContainerHigh;
             return (
               <Box key={m.id}>
                 <Stack direction="row" spacing={2}>
@@ -365,8 +316,8 @@ function StepperTimeline({ milestones, activeStep, onConfirm }: StepperTimelineP
                         placeItems: "center",
                         fontWeight: 700,
                         fontSize: 14,
-                        bgcolor: done ? tokens.success : actionable ? tokens.primary : tokens.surfaceContainerHigh,
-                        color: done || actionable ? "#fff" : "text.secondary",
+                        bgcolor: railBg,
+                        color: done || actionable ? contrastOn(railBg) : "text.secondary",
                       }}
                     >
                       {done ? <CheckCircleRoundedIcon sx={{ fontSize: 18 }} /> : m.seq}
@@ -404,44 +355,5 @@ function StepperTimeline({ milestones, activeStep, onConfirm }: StepperTimelineP
         </Stack>
       </CardContent>
     </Card>
-  );
-}
-
-function MetricPlanFact({ metric }: { metric: { code: string; name: string; plan: number; fact: number; unit: string; passed: boolean } }) {
-  const tokens = useTokens();
-  const maxValue = Math.max(metric.plan, metric.fact, 1);
-  const lowerIsBetter = metric.unit === "мс" || metric.unit === "мин";
-  return (
-    <Stack spacing={0.5} sx={{ py: 0.5 }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        {metric.passed ? (
-          <CheckCircleRoundedIcon sx={{ fontSize: 18, color: tokens.success }} />
-        ) : (
-          <ErrorRoundedIcon sx={{ fontSize: 18, color: tokens.error }} />
-        )}
-        <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>
-          {metric.name}
-        </Typography>
-        <Typography variant="caption" color="text.secondary">
-          план {formatKpiValue(metric.plan, metric.unit)} · факт {formatKpiValue(metric.fact, metric.unit)}
-        </Typography>
-      </Stack>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <LinearProgress
-          variant="determinate"
-          value={(metric.plan / maxValue) * 100}
-          sx={{ flex: 1, height: 6, borderRadius: 3, bgcolor: alpha(tokens.textSecondary, 0.12), "& .MuiLinearProgress-bar": { bgcolor: tokens.textSecondary } }}
-        />
-        <LinearProgress
-          variant="determinate"
-          value={(metric.fact / maxValue) * 100}
-          color={metric.passed ? "success" : "error"}
-          sx={{ flex: 1, height: 6, borderRadius: 3 }}
-        />
-      </Stack>
-      <Typography variant="caption" color="text.secondary">
-        серым — план, цветным — факт{lowerIsBetter ? " (меньше — лучше)" : ""} · {metric.passed ? "цель достигнута" : "отклонение от цели"}
-      </Typography>
-    </Stack>
   );
 }

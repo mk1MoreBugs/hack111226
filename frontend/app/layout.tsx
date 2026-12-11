@@ -3,8 +3,8 @@ import AppProviders from "@/components/AppProviders";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Funnel — маркетплейс ИИ-решений",
-  description: "Диагностика → подбор исполнителя → песочница → эскроу → подтверждённый кейс",
+  title: "ЯсноПросто — маркетплейс ИИ-решений",
+  description: "Диагностика → подбор исполнителя → пилот → эскроу → подтверждённый кейс",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

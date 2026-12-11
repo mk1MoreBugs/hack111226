@@ -34,7 +34,7 @@ import CorporateFareRoundedIcon from "@mui/icons-material/CorporateFareRounded";
 import SupportAgentRoundedIcon from "@mui/icons-material/SupportAgentRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import { useColorMode } from "./ColorModeContext";
-import { useTokens } from "@/lib/theme";
+import { contrastOn, useTokens } from "@/lib/theme";
 
 export const DRAWER_WIDTH = 268;
 
@@ -106,7 +106,8 @@ export default function AppShell({ children, onOpenDiagnostics }: AppShellProps)
             display: "grid",
             placeItems: "center",
             background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
-            color: "#fff",
+            // The gradient's lightest stop decides the ink: white in light mode, near-black in dark.
+            color: contrastOn(tokens.secondary),
             flexShrink: 0,
           }}
         >
@@ -114,7 +115,7 @@ export default function AppShell({ children, onOpenDiagnostics }: AppShellProps)
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-            AI Funnel
+            ЯсноПросто
           </Typography>
           <Typography variant="caption" color="text.secondary">
             ИИ-решения → воронка
@@ -216,7 +217,7 @@ export default function AppShell({ children, onOpenDiagnostics }: AppShellProps)
 
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography variant={isTablet ? "h6" : "subtitle1"} noWrap sx={{ fontWeight: 700 }}>
-                {activeItem?.label ?? "AI Funnel"}
+                {activeItem?.label ?? "ЯсноПросто"}
               </Typography>
               {isTablet && (
                 <Typography variant="caption" color="text.secondary" noWrap>

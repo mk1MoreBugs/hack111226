@@ -28,7 +28,7 @@ import { getSupabase } from "@/lib/supabase";
 import { emitLeadCreated } from "@/lib/events";
 import { money } from "@/lib/format";
 import type { Kpi, Lead } from "@/lib/types";
-import { useTokens } from "@/lib/theme";
+import { contrastOn, useTokens } from "@/lib/theme";
 
 interface Question {
   key: string;
@@ -44,7 +44,7 @@ const QUESTIONS: Question[] = [
   {
     key: "industry",
     question: "В какой отрасли работает ваш бизнес?",
-    hint: "Отрасль влияет на подбор исполнителей и датасеты песочницы.",
+    hint: "Отрасль влияет на подбор исполнителей и целевые KPI.",
     placeholder: "Например: оптовая торговля",
     suggestions: ["Оптовая торговля", "Финтех", "Ритейл", "Производство", "Логистика"],
   },
@@ -150,7 +150,7 @@ function buildLead(result: DiagnosticResult): Lead {
     diagnostic_profile: {
       industry: result.industry,
       draft_tz: result.draftTz,
-      agent_steps: ["Собрать и обезличить данные", "Прототип в песочнице", "Пилот под контролем наставника", "Приёмка KPI и кейс в портфолио"],
+      agent_steps: ["Собрать и обезличить данные", "Пилот на реальных задачах", "Пилот под контролем наставника", "Приёмка KPI и кейс в портфолио"],
     },
     generated_by: "ai_stub",
     created_at: new Date().toISOString(),
@@ -281,7 +281,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                 display: "grid",
                 placeItems: "center",
                 background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
-                color: "#fff",
+                color: contrastOn(tokens.secondary),
                 flexShrink: 0,
               }}
             >

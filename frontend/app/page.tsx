@@ -17,7 +17,6 @@ import {
 import { alpha } from "@mui/material/styles";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
-import ScienceRoundedIcon from "@mui/icons-material/ScienceRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
@@ -33,7 +32,6 @@ import { useTokens, tonal } from "@/lib/theme";
 const STEPS = [
   { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "5 вопросов — черновик ТЗ, KPI и бюджет пилота" },
   { icon: <AutoAwesomeRoundedIcon />, title: "Умный подбор", text: "Ранжирование исполнителей по релевантности задаче" },
-  { icon: <ScienceRoundedIcon />, title: "Песочница", text: "Прогон решения на обезличенных данных, план vs факт" },
   { icon: <AccountBalanceWalletRoundedIcon />, title: "Эскроу", text: "Бюджет в траншах: деньги уходят только после приёмки KPI" },
   { icon: <WorkspacePremiumRoundedIcon />, title: "Кейс", text: "Подтверждённый результат пополняет портфолио исполнителя" },
 ];
@@ -54,7 +52,7 @@ export default function MarketplacePage() {
   const [query, setQuery] = React.useState("");
 
   const openLeads = React.useMemo(() => {
-    const active = demoLeads.filter((lead) => ["published", "matching", "in_sandbox", "in_pilot"].includes(lead.status));
+    const active = demoLeads.filter((lead) => ["published", "matching", "awarded", "in_pilot"].includes(lead.status));
     if (!query.trim()) return active;
     return active.filter(
       (lead) => matchesQuery(lead.title, query) || matchesQuery(lead.industry, query) || matchesQuery(lead.pain, query),
@@ -91,7 +89,7 @@ export default function MarketplacePage() {
           sx={{ mb: 2, bgcolor: alpha(tokens.surface, 0.7), fontWeight: 600, borderRadius: "10px" }}
         />
         <Typography variant="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
-          От идеи до подтверждённого ИИ-кейса — через диагностику, песочницу и эскроу
+          От идеи до подтверждённого ИИ-кейса — через диагностику, пилот и эскроу
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5, maxWidth: 640 }}>
           Опишите боль — AI соберёт ТЗ и KPI, подберёт исполнителей с подтверждённым опытом, а оплата уйдёт только после приёмки результатов.
