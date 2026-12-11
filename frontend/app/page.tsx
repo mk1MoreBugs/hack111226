@@ -8,7 +8,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   InputAdornment,
   Stack,
   TextField,
@@ -83,11 +82,6 @@ export default function MarketplacePage() {
           border: `1px solid ${alpha(tokens.primary, 0.2)}`,
         }}
       >
-        <Chip
-          icon={<AutoAwesomeRoundedIcon />}
-          label="Маркетплейс ИИ-решений"
-          sx={{ mb: 2, bgcolor: alpha(tokens.surface, 0.7), fontWeight: 600, borderRadius: "10px" }}
-        />
         <Typography variant="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
           От идеи до подтверждённого ИИ-кейса — через диагностику, пилот и эскроу
         </Typography>

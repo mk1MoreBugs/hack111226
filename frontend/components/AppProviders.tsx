@@ -21,10 +21,10 @@ function ShellWithDiagnostics({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AppShell onOpenDiagnostics={() => setDiagnosticsOpen(true)}>
-      {children}
+    <>
+      <AppShell>{children}</AppShell>
       {diagnosticsOpen && <AiDiagnosticsDialog open onClose={() => setDiagnosticsOpen(false)} />}
-    </AppShell>
+    </>
   );
 }
 
