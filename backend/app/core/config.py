@@ -9,11 +9,8 @@ class Settings(BaseSettings):
 
     app_name: str = "ai-funnel"
     app_env: str = "dev"
-    # Supabase Postgres connection string (backend), or local Postgres for dev.
-    database_url: str = "postgresql+asyncpg://app:app@localhost:5432/app"
-    # Supabase client credentials (used by the Next.js frontend / supabase-js).
-    supabase_url: str | None = None
-    supabase_publishable_key: str | None = None
+    # Postgres: локальный контейнер `db` из compose.yaml (внешний хостинг больше не используется).
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/app"
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://localhost:8080",

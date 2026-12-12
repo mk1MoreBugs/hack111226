@@ -33,13 +33,13 @@ import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRou
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
-import { useTable } from "@/lib/useTable";
+import { apiGet, apiPost, tryCall } from "@/lib/api";
+import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers, demoPortfolioCases } from "@/lib/demoData";
-import { getSupabase, tryRemote } from "@/lib/supabase";
 import { dateTime, formatKpiValue, money, relativeTime, statusMeta, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import { SEED } from "@/lib/constants";
-import type { Lead, PerformerCapabilities, Proposal } from "@/lib/types";
+import type { Lead, PerformerCapabilities, PortfolioCase, Proposal } from "@/lib/types";
 
 type SortKey = "relevance" | "budget" | "fresh";
 
@@ -93,8 +93,9 @@ export default function PerformerPage() {
   const [sort, setSort] = React.useState<SortKey>("relevance");
   const [snack, setSnack] = React.useState<string | null>(null);
 
-  const leadsTable = useTable<Lead>("leads", demoLeads, { order: { column: "created_at", ascending: false } });
-  const portfolioTable = useTable<typeof demoPortfolioCases[number]>("portfolio_cases", demoPortfolioCases);
+  // Шлюз отдаёт исполнителю только опубликованные заявки.
+  const leadsTable = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/performer/leads", "performer"), demoLeads);
+  const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), demoPortfolioCases);
 
   // Demo identity: this cabinet acts as perf-01 (verified, mentor_mentee capable).
   const caps: PerformerCapabilities =
@@ -159,7 +160,23 @@ export default function PerformerPage() {
       created_at: new Date().toISOString(),
     };
     setProposals((prev) => [proposal, ...prev]);
-    void tryRemote(() => getSupabase()?.from("proposals").insert(proposal) ?? Promise.resolve());
+    // Демо-id заявок не UUID: шлюз ответит 422/404, `tryCall` проглотит это и оставит отклик локальным.
+    void tryCall(() =>
+      apiPost<Proposal>(
+        `/api/v1/performer/leads/${proposal.lead_id}/proposals`,
+        {
+          team_composition: proposal.team_composition,
+          curator_role: proposal.curator_role,
+          review_terms: proposal.review_terms,
+          cover_letter: proposal.cover_letter,
+        },
+        "performer",
+      ),
+    ).then((saved) => {
+      if (!saved) return;
+      // Ответ шлюза не содержит owner_user_id — сохраняем его из оптимистичной записи.
+      setProposals((prev) => prev.map((item) => (item.id === proposal.id ? { ...item, ...saved, owner_user_id: item.owner_user_id } : item)));
+    });
     setDialogLead(null);
     setSnack(`Отклик отправлен по задаче «${dialogLead.title}» — заказчик увидит его в шорт-листе`);
   };

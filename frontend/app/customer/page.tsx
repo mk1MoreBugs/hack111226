@@ -28,15 +28,15 @@ import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithCh
 import AssignmentTurnedInRoundedIcon from "@mui/icons-material/AssignmentTurnedInRounded";
 import { alpha, useTheme } from "@mui/material/styles";
 import { LeadCard, LeadStatusChip, SectionHeader, ToneChip } from "@/components/market";
-import { useTable } from "@/lib/useTable";
+import { apiGet, apiPost, tryCall } from "@/lib/api";
+import { useRemote } from "@/lib/useRemote";
 import { emitOpenDiagnostics, EV_LEAD_SAVED, onEvent, type EvLeadSavedDetail } from "@/lib/events";
 import { demoLeads, demoMilestones, demoPilots } from "@/lib/demoData";
-import { getSupabase, tryRemote } from "@/lib/supabase";
 import { publishLeadInDb } from "@/lib/leads";
 import { readTechnologies } from "@/lib/diagnostics";
 import { compactMoney, formatKpiValue, money, percent, statusMeta, MILESTONE_STATUS } from "@/lib/format";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
-import type { Lead, Milestone, Pilot } from "@/lib/types";
+import type { Lead, Milestone, MilestoneStatus, Pilot } from "@/lib/types";
 
 type LeadFilter = "all" | "draft" | "open" | "pilot";
 
@@ -54,9 +54,17 @@ export default function CustomerPage() {
   const [filter, setFilter] = React.useState<LeadFilter>("all");
   const [snack, setSnack] = React.useState<string | null>(null);
 
-  const leads = useTable<Lead>("leads", demoLeads, { order: { column: "created_at", ascending: false } });
-  const pilots = useTable<Pilot>("pilots", demoPilots);
-  const milestones = useTable<Milestone>("milestones", demoMilestones, { order: { column: "seq", ascending: true } });
+  const leads = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/customer/leads", "decision_maker"), demoLeads);
+  const pilots = useRemote<Pilot>(() => apiGet<Pilot[]>("/api/v1/customer/pilots", "decision_maker"), demoPilots);
+
+  // Живой `PilotRead` несёт этапы вложенно; в фикстурах они лежат отдельным списком.
+  const milestones = React.useMemo(() => {
+    const live = pilots.data.flatMap((pilot) => pilot.milestones ?? []);
+    return live.length > 0 ? live : demoMilestones;
+  }, [pilots.data]);
+
+  // Оптимистичные приёмки KPI: бэкенд подтверждает транш, но UI не должен ждать ответа.
+  const [statusOverrides, setStatusOverrides] = React.useState<Record<string, MilestoneStatus>>({});
 
   // Drafts and published leads produced by the global AI-diagnostics dialog land here immediately.
   React.useEffect(
@@ -64,7 +72,7 @@ export default function CustomerPage() {
       onEvent(EV_LEAD_SAVED, (event) => {
         const detail = (event as CustomEvent<EvLeadSavedDetail>).detail;
         if (!detail?.lead) return;
-        leads.upsert(detail.lead);
+        leads.upsertLocal(detail.lead);
         setSnack(
           detail.lead.status === "published"
             ? `Заявка «${detail.lead.title}» опубликована — исполнители увидят её в ленте`
@@ -90,7 +98,7 @@ export default function CustomerPage() {
 
   const publishLead = async (lead: Lead) => {
     const outcome = await publishLeadInDb(lead);
-    leads.upsert(outcome.lead);
+    leads.upsertLocal(outcome.lead);
     setSnack(
       outcome.persisted
         ? `Заявка «${lead.title}» опубликована — исполнители увидят её в ленте`
@@ -106,8 +114,11 @@ export default function CustomerPage() {
 
   const currentPilot = pilots.data[0];
   const pilotMilestones = React.useMemo(
-    () => milestones.data.filter((m) => String(m.pilot_id) === String(currentPilot?.id ?? "")),
-    [milestones.data, currentPilot],
+    () =>
+      milestones
+        .filter((m) => String(m.pilot_id) === String(currentPilot?.id ?? ""))
+        .map((m) => (statusOverrides[m.id] ? { ...m, status: statusOverrides[m.id] } : m)),
+    [milestones, currentPilot, statusOverrides],
   );
 
   const releasedCount = pilotMilestones.filter((m) => m.status === "released").length;
@@ -117,8 +128,10 @@ export default function CustomerPage() {
   const [confirmTarget, setConfirmTarget] = React.useState<Milestone | null>(null);
 
   const confirmKpi = (milestone: Milestone) => {
-    milestones.patch(milestone.id, { status: "released" });
-    void tryRemote(() => getSupabase()?.from("milestones").update({ status: "released" }).eq("id", milestone.id) ?? Promise.resolve());
+    setStatusOverrides((prev) => ({ ...prev, [milestone.id]: "released" }));
+    void tryCall(() =>
+      apiPost<unknown>(`/api/v1/customer/pilots/${milestone.pilot_id}/milestones/${milestone.id}/confirm-kpi`, {}, "decision_maker"),
+    );
     setConfirmTarget(null);
     setSnack(`KPI приняты: транш ${money(milestone.tranche_amount)} разблокирован исполнителю`);
   };
@@ -153,9 +166,9 @@ export default function CustomerPage() {
         </CardContent>
       </Card>
 
-      {(leads.usingFallback || pilots.usingFallback || milestones.usingFallback) && (
+      {leads.usingFallback && pilots.usingFallback && (
         <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
-          Демо-режим: таблицы Supabase ещё не заведены, показаны синтетические данные. Действия работают локально.
+          Живых данных в базе пока нет или шлюз недоступен — показаны синтетические данные, действия применяются локально
         </Alert>
       )}
 

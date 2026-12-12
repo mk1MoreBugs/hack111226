@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from fastapi import Depends
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from app.modules.diagnostic.repository import DiagnosticRepository
 from app.modules.diagnostic.schemas import (
     DiagnosticSessionListItem,
     DiagnosticSessionRead,
+    LeadCreate,
     LeadRead,
     LeadUpdate,
     MessageRead,
@@ -199,6 +201,66 @@ class DiagnosticService:
 
     async def list_leads(self) -> list[LeadRead]:
         leads = await self.repo.list_leads(self.user.id)
+        return [LeadRead.model_validate(lead) for lead in leads]
+
+    async def create_lead(self, payload: LeadCreate) -> LeadRead:
+        """Единый шлюз для фронтенда: сессия + диалог + заявка в одной транзакции."""
+        organization_id = await self._organization_id()
+        diagnostic = DiagnosticSession(
+            customer_user_id=self.user.id,
+            organization_id=organization_id,
+            status="completed",
+        )
+        await self.repo.add_session(diagnostic)
+        for message in payload.dialogue:
+            await self.repo.add_message(
+                DiagnosticMessage(
+                    diagnostic_session_id=diagnostic.id,
+                    sender="agent" if message.author == "bot" else "customer",
+                    content=message.text,
+                )
+            )
+        lead = Lead(
+            diagnostic_session_id=diagnostic.id,
+            customer_organization_id=organization_id,
+            customer_user_id=self.user.id,
+            status=payload.status,
+            title=payload.title,
+            industry=payload.industry,
+            pain=payload.pain,
+            budget=Decimal(str(payload.budget)),
+            constraints=payload.constraints,
+            baseline=payload.baseline,
+            target_kpis=payload.target_kpis,
+            diagnostic_profile=payload.diagnostic_profile,
+            generated_by="ai_stub",
+        )
+        await self.repo.create_lead(lead)
+        self.outbox.record(
+            Event(
+                type=DIAGNOSTIC_COMPLETED,
+                aggregate_type="lead",
+                aggregate_id=lead.id,
+                actor_user_id=self.user.id,
+                payload={"lead_id": str(lead.id), "industry": lead.industry},
+            )
+        )
+        if payload.status == "published":
+            self.outbox.record(
+                Event(
+                    type=LEAD_PUBLISHED,
+                    aggregate_type="lead",
+                    aggregate_id=lead.id,
+                    actor_user_id=self.user.id,
+                    payload={"lead_id": str(lead.id), "industry": lead.industry},
+                )
+            )
+        await self.session.commit()
+        await self.outbox.dispatch()
+        return LeadRead.model_validate(lead)
+
+    async def list_all_leads(self) -> list[LeadRead]:
+        leads = await self.repo.list_all_leads()
         return [LeadRead.model_validate(lead) for lead in leads]
 
     async def list_published_leads(self) -> list[LeadRead]:

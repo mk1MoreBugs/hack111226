@@ -14,11 +14,16 @@ class PortfolioCaseRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    performer_profile_id: uuid.UUID
+    pilot_id: uuid.UUID
     industry: str
     task: str
     plan_kpis: list
     actual_kpis: list
+    mentor_user_id: uuid.UUID | None = None
+    mentee_user_id: uuid.UUID | None = None
     confirmed_at: datetime | None
+    created_at: datetime
 
 
 class MatchingCandidateRead(BaseModel):

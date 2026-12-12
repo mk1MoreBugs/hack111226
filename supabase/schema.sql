@@ -162,22 +162,6 @@ create table if not exists proposals (
   is_deleted boolean not null default false
 );
 
-create table if not exists portfolio_cases (
-  id uuid primary key default gen_random_uuid(),
-  performer_profile_id uuid not null references performer_profiles(id) on delete cascade,
-  pilot_id uuid not null references pilots(id) on delete cascade,
-  milestone_id uuid references milestones(id) on delete set null,
-  industry text not null,
-  task text not null,
-  plan_kpis jsonb not null default '[]',
-  actual_kpis jsonb not null default '[]',
-  mentor_user_id uuid references users(id) on delete set null,
-  mentee_user_id uuid references users(id) on delete set null,
-  confirmed_at timestamptz,
-  created_at timestamptz not null default now(),
-  is_deleted boolean not null default false
-);
-
 create table if not exists profile_calibrations (
   id uuid primary key default gen_random_uuid(),
   performer_profile_id uuid not null references performer_profiles(id) on delete cascade,
@@ -218,6 +202,24 @@ create table if not exists milestones (
   created_at timestamptz not null default now(),
   is_deleted boolean not null default false,
   unique (pilot_id, seq)
+);
+
+-- portfolio_cases ссылается на pilots и milestones, поэтому объявляется после них:
+-- при последовательном накатывании файла (docker-entrypoint, psql) FK иначе падает.
+create table if not exists portfolio_cases (
+  id uuid primary key default gen_random_uuid(),
+  performer_profile_id uuid not null references performer_profiles(id) on delete cascade,
+  pilot_id uuid not null references pilots(id) on delete cascade,
+  milestone_id uuid references milestones(id) on delete set null,
+  industry text not null,
+  task text not null,
+  plan_kpis jsonb not null default '[]',
+  actual_kpis jsonb not null default '[]',
+  mentor_user_id uuid references users(id) on delete set null,
+  mentee_user_id uuid references users(id) on delete set null,
+  confirmed_at timestamptz,
+  created_at timestamptz not null default now(),
+  is_deleted boolean not null default false
 );
 
 create table if not exists escrow_accounts (

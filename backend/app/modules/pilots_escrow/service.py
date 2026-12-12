@@ -432,6 +432,11 @@ class PilotsEscrowService:
         pilots = await self.repo.list_active_pilots()
         return [await self._compose_pilot(p) for p in pilots]
 
+    async def list_pilots(self) -> list[PilotRead]:
+        """Все пилоты, включая завершённые — для кабинета ЛПР."""
+        pilots = await self.repo.list_pilots()
+        return [await self._compose_pilot(p) for p in pilots]
+
     async def list_disputes(self, status: str | None = None) -> list[DisputeRead]:
         disputes = await self.repo.list_disputes(status)
         return [DisputeRead.model_validate(d) for d in disputes]

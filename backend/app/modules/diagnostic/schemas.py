@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -47,6 +48,36 @@ class AnswerMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str = Field(min_length=1, max_length=4000)
+
+
+class DialogueMessage(BaseModel):
+    """Одна реплика AI-диагностики: бот спрашивает, ЛПР отвечает."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    author: Literal["bot", "user"]
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class LeadCreate(BaseModel):
+    """Заявка целиком, одним запросом: сессия диагностики + диалог + сама заявка.
+
+    Фронтенд не создаёт сессию и сообщения по отдельности — шлюз делает это
+    транзакционно, чтобы черновик/опубликованная заявка не оставались без истории.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["draft", "published"] = "draft"
+    title: str = Field(min_length=1, max_length=255)
+    industry: str = Field(default="", max_length=128)
+    pain: str = Field(default="", max_length=4000)
+    budget: float = Field(default=0, ge=0)
+    constraints: dict = Field(default_factory=dict)
+    baseline: dict = Field(default_factory=dict)
+    target_kpis: list = Field(default_factory=list)
+    diagnostic_profile: dict = Field(default_factory=dict)
+    dialogue: list[DialogueMessage] = Field(default_factory=list)
 
 
 class LeadUpdate(BaseModel):

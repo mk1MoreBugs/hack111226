@@ -1,4 +1,4 @@
-/** Domain models. Shapes follow supabase/schema.sql (JSONB fields typed narrowly). */
+/** Domain models. Shapes follow the FastAPI read-schemas (JSONB fields typed narrowly). */
 
 export interface Kpi {
   code: string;
@@ -168,6 +168,10 @@ export interface Pilot {
   status: PilotStatus;
   budget: number | string;
   roadmap_snapshot: RoadmapSnapshot;
+  /** `PilotRead` шлюза отдаёт этапы, эскроу и проводки вложенно — в фикстурах их может не быть. */
+  milestones?: Milestone[];
+  escrow?: EscrowAccount | null;
+  ledger?: unknown[];
   created_at: string;
 }
 

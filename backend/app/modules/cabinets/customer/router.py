@@ -6,6 +6,7 @@ from app.modules.diagnostic.schemas import (
     AnswerMessage,
     DiagnosticSessionListItem,
     DiagnosticSessionRead,
+    LeadCreate,
     LeadRead,
     LeadUpdate,
 )
@@ -64,6 +65,14 @@ async def list_leads(service: DiagnosticService = Depends(get_diagnostic_service
     return await service.list_leads()
 
 
+@router.post("/leads", response_model=LeadRead, status_code=201)
+async def create_lead(
+    payload: LeadCreate, service: DiagnosticService = Depends(get_diagnostic_service)
+):
+    """Черновик или опубликованная заявка из AI-диагностики — одним запросом."""
+    return await service.create_lead(payload)
+
+
 @router.get("/leads/{lead_id}", response_model=LeadRead)
 async def get_lead(
     lead_id: uuid.UUID, service: DiagnosticService = Depends(get_diagnostic_service)
@@ -108,6 +117,12 @@ async def create_pilot(
     service: PilotsEscrowService = Depends(get_pilots_escrow_service),
 ):
     return await service.create_pilot(lead_id, payload)
+
+
+@router.get("/pilots", response_model=list[PilotRead])
+async def list_pilots(service: PilotsEscrowService = Depends(get_pilots_escrow_service)):
+    """Пилоты со стороны ЛПР: этапы, эскроу и реестр траншей."""
+    return await service.list_pilots()
 
 
 @router.get("/pilots/{pilot_id}", response_model=PilotRead)

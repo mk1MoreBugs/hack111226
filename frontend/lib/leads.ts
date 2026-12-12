@@ -1,6 +1,5 @@
-import { SEED } from "./constants";
+import { apiPost } from "./api";
 import type { DiagnosticResult } from "./diagnostics";
-import { getSupabase } from "./supabase";
 import type {
   Baseline,
   DiagnosticProfileSnapshot,
@@ -11,9 +10,9 @@ import type {
 } from "./types";
 
 /**
- * Persistence layer for the AI-diagnostics result: `diagnostic_sessions` + `diagnostic_messages`
- * + `leads` in Supabase. Every function degrades gracefully — when the project has no tables or
- * credentials the lead is returned as a local (`local-*`) object so the demo keeps working.
+ * Персистентность результата AI-диагностики через FastAPI-шлюз: шлюз сам создаёт сессию,
+ * диалог и заявку одной транзакцией. Если шлюз недоступен, заявка возвращается локальной
+ * (`local-*`), чтобы демо продолжалось без базы.
  */
 
 export interface DialogueMessage {
@@ -23,7 +22,7 @@ export interface DialogueMessage {
 
 export interface SavedLead {
   lead: Lead;
-  /** False when the database was unreachable and the lead lives only in the browser. */
+  /** False when the gateway was unreachable and the lead lives only in the browser. */
   persisted: boolean;
 }
 
@@ -87,7 +86,7 @@ function baselineFor(result: DiagnosticResult): Baseline {
   };
 }
 
-/** Local fallback lead (id `local-*`) used when Supabase is not available. */
+/** Local fallback lead (id `local-*`) used when the gateway is not available. */
 export function buildLeadFromResult(result: DiagnosticResult, status: LeadStatus): Lead {
   return {
     id: `local-${Date.now()}`,
@@ -105,7 +104,7 @@ export function buildLeadFromResult(result: DiagnosticResult, status: LeadStatus
   };
 }
 
-/** Supabase returns numeric/JSONB columns loosely typed, so rows are normalised into domain `Lead`. */
+/** JSON шлюза (LeadRead) приходит с «сырыми» JSONB/number, поэтому приводим его к доменному `Lead`. */
 export function mapLeadRow(row: Record<string, unknown>): Lead {
   return {
     id: String(row.id ?? ""),
@@ -123,9 +122,40 @@ export function mapLeadRow(row: Record<string, unknown>): Lead {
   };
 }
 
+/** Тело LeadCreate шлюза: `extra="forbid"`, поэтому ключи перечислены ровно как в схеме. */
+interface LeadCreateBody {
+  status: LeadStatus;
+  title: string;
+  industry: string;
+  pain: string;
+  budget: number;
+  constraints: LeadConstraints;
+  baseline: Baseline;
+  target_kpis: Kpi[];
+  diagnostic_profile: DiagnosticProfileSnapshot;
+  dialogue: DialogueMessage[];
+}
+
+function leadCreateBody(local: Lead, dialogue: DialogueMessage[]): LeadCreateBody {
+  return {
+    status: local.status,
+    title: local.title,
+    industry: local.industry,
+    pain: local.pain,
+    budget: Number(local.budget) || 0,
+    constraints: local.constraints,
+    baseline: local.baseline,
+    target_kpis: local.target_kpis,
+    diagnostic_profile: local.diagnostic_profile,
+    dialogue: dialogue
+      .filter((message) => message.text.trim().length > 0)
+      .map((message) => ({ author: message.author, text: message.text })),
+  };
+}
+
 /**
- * Stores the whole diagnostics outcome: the session, the chat transcript and the lead itself
- * (`draft` for "Сохранить черновик", `published` for "Отправить заявку").
+ * Stores the whole diagnostics outcome through the gateway: the session, the chat transcript
+ * and the lead itself (`draft` for "Сохранить черновик", `published` for "Отправить заявку").
  */
 export async function saveDiagnosticLead(
   result: DiagnosticResult,
@@ -133,61 +163,9 @@ export async function saveDiagnosticLead(
   status: LeadStatus,
 ): Promise<SavedLead> {
   const local = buildLeadFromResult(result, status);
-  const supabase = getSupabase();
-  if (!supabase) return { lead: local, persisted: false };
-
   try {
-    const sessionRes = await supabase
-      .from("diagnostic_sessions")
-      .insert({
-        customer_user_id: SEED.customerUser,
-        organization_id: SEED.customerOrganization,
-        status: "completed",
-      })
-      .select("id")
-      .single();
-    const sessionRow = sessionRes.data as { id?: string } | null;
-    if (sessionRes.error || !sessionRow?.id) {
-      throw new Error(sessionRes.error?.message ?? "Не удалось создать сессию диагностики");
-    }
-    const sessionId = sessionRow.id;
-
-    const transcript = dialogue
-      .filter((message) => message.text.trim().length > 0)
-      .map((message) => ({
-        diagnostic_session_id: sessionId,
-        sender: message.author === "bot" ? "agent" : "customer",
-        content: message.text,
-      }));
-    if (transcript.length > 0) {
-      const messagesRes = await supabase.from("diagnostic_messages").insert(transcript);
-      if (messagesRes.error) throw new Error(messagesRes.error.message);
-    }
-
-    const leadRes = await supabase
-      .from("leads")
-      .insert({
-        diagnostic_session_id: sessionId,
-        customer_organization_id: SEED.customerOrganization,
-        customer_user_id: SEED.customerUser,
-        status,
-        title: local.title,
-        industry: local.industry,
-        pain: local.pain,
-        budget: local.budget,
-        constraints: local.constraints,
-        baseline: local.baseline,
-        target_kpis: local.target_kpis,
-        diagnostic_profile: local.diagnostic_profile,
-        generated_by: local.generated_by,
-      })
-      .select("*")
-      .single();
-    const leadRow = leadRes.data as Record<string, unknown> | null;
-    if (leadRes.error || !leadRow) {
-      throw new Error(leadRes.error?.message ?? "Не удалось сохранить заявку");
-    }
-    return { lead: mapLeadRow(leadRow), persisted: true };
+    const row = await apiPost<Record<string, unknown>>("/api/v1/customer/leads", leadCreateBody(local, dialogue), "decision_maker");
+    return { lead: mapLeadRow(row), persisted: true };
   } catch {
     return { lead: local, persisted: false };
   }
@@ -196,18 +174,11 @@ export async function saveDiagnosticLead(
 /** Публикация: черновик становится видимым исполнителям (`status = published`). */
 export async function publishLeadInDb(lead: Lead): Promise<SavedLead> {
   const published: Lead = { ...lead, status: "published" };
-  const supabase = getSupabase();
-  if (!supabase) return { lead: published, persisted: false };
+  // Локальная заявка не существует в Postgres — публикуем только в UI.
+  if (!isPersistedLead(lead)) return { lead: published, persisted: false };
 
   try {
-    const res = await supabase
-      .from("leads")
-      .update({ status: "published", updated_at: new Date().toISOString() })
-      .eq("id", lead.id)
-      .select("*")
-      .single();
-    const row = res.data as Record<string, unknown> | null;
-    if (res.error || !row) throw new Error(res.error?.message ?? "Не удалось опубликовать заявку");
+    const row = await apiPost<Record<string, unknown>>(`/api/v1/customer/leads/${lead.id}/publish`, null, "decision_maker");
     return { lead: mapLeadRow(row), persisted: true };
   } catch {
     return { lead: published, persisted: false };

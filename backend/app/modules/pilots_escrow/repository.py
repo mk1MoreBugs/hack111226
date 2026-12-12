@@ -85,3 +85,12 @@ class PilotsEscrowRepository:
             .order_by(Pilot.created_at.desc())
         )
         return list(result.scalars())
+
+    async def list_pilots(self) -> list[Pilot]:
+        result = await self.session.execute(
+            select(Pilot)
+            .options(selectinload(Pilot.milestones))
+            .where(Pilot.is_deleted.is_(False))
+            .order_by(Pilot.created_at.desc())
+        )
+        return list(result.scalars())

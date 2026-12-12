@@ -59,6 +59,13 @@ class DiagnosticRepository:
         )
         return list(result.scalars())
 
+    async def list_all_leads(self) -> list[Lead]:
+        """Все заявки — для операторского кабинета (черновики + опубликованные)."""
+        result = await self.session.execute(
+            select(Lead).where(Lead.is_deleted.is_(False)).order_by(Lead.created_at.desc())
+        )
+        return list(result.scalars())
+
     async def list_published_leads(self) -> list[Lead]:
         result = await self.session.execute(
             select(Lead)

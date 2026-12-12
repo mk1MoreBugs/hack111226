@@ -33,9 +33,9 @@ import UndoRoundedIcon from "@mui/icons-material/UndoRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
 import { SectionHeader, ToneChip } from "@/components/market";
-import { useTable } from "@/lib/useTable";
+import { apiGet, apiPost, tryCall } from "@/lib/api";
+import { useRemote } from "@/lib/useRemote";
 import { demoDisputes, demoFunnelEvents, demoLeads, demoPilots } from "@/lib/demoData";
-import { getSupabase, tryRemote } from "@/lib/supabase";
 import { dateTime, money, statusMeta, DISPUTE_STATUS, FUNNEL_STAGE_LABELS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import type { Dispute, FunnelEvent, Lead, Pilot } from "@/lib/types";
@@ -50,10 +50,14 @@ export default function OperatorPage() {
   const [disputeTarget, setDisputeTarget] = React.useState<Dispute | null>(null);
   const [decision, setDecision] = React.useState<DisputeDecision>("release");
 
-  const events = useTable<FunnelEvent>("funnel_events", demoFunnelEvents, { order: { column: "occurred_at", ascending: false }, limit: 50 });
-  const pilots = useTable<Pilot>("pilots", demoPilots);
-  const leads = useTable<Lead>("leads", demoLeads);
-  const disputes = useTable<Dispute>("disputes", demoDisputes);
+  const events = useRemote<FunnelEvent>(
+    async () => (await apiGet<{ items: FunnelEvent[] }>("/api/v1/operator/funnel-events?limit=50", "operator")).items,
+    demoFunnelEvents,
+  );
+  // Шлюз отдаёт оператору только активные пилоты.
+  const pilots = useRemote<Pilot>(() => apiGet<Pilot[]>("/api/v1/operator/pilots", "operator"), demoPilots);
+  const leads = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/operator/leads", "operator"), demoLeads);
+  const disputes = useRemote<Dispute>(() => apiGet<Dispute[]>("/api/v1/operator/disputes", "operator"), demoDisputes);
 
   const openDisputes = disputes.data.filter((d) => d.status === "opened" || d.status === "reviewing");
   const activePilots = pilots.data.filter((p) => !["completed", "cancelled"].includes(p.status));
@@ -72,10 +76,8 @@ export default function OperatorPage() {
 
   const resolveDispute = (dispute: Dispute) => {
     const nextStatus = decision === "refund" ? "resolved_refund" : "resolved_release";
-    disputes.patch(dispute.id, { status: nextStatus, resolution: { decision, resolved_at: new Date().toISOString() } });
-    void tryRemote(
-      () => getSupabase()?.from("disputes").update({ status: nextStatus, resolution: { decision } }).eq("id", dispute.id) ?? Promise.resolve(),
-    );
+    disputes.patchLocal(dispute.id, { status: nextStatus, resolution: { decision, resolved_at: new Date().toISOString() } });
+    void tryCall(() => apiPost<Dispute>(`/api/v1/operator/disputes/${dispute.id}/resolve`, { decision }, "operator"));
     setDisputeTarget(null);
     setSnack(decision === "refund" ? "Спор закрыт возвратом: средства возвращены заказчику" : "Спор закрыт: транш выплачен исполнителю");
   };
@@ -84,9 +86,9 @@ export default function OperatorPage() {
 
   return (
     <Stack spacing={2.5}>
-      {(events.usingFallback || disputes.usingFallback) && (
+      {events.usingFallback && disputes.usingFallback && (
         <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
-          Демо-режим: показаны синтетические события и споры. Решения по спорам применяются локально.
+          Живых данных в базе пока нет или шлюз недоступен — показаны синтетические данные. Решения по спорам применяются локально.
         </Alert>
       )}
 

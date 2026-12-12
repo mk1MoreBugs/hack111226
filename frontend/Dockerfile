@@ -16,9 +16,9 @@ COPY package.json package-lock.json* ./
 RUN npm install
 COPY . .
 
-# Publishable (client-safe) keys are inlined at build time by Next.js.
-ENV NEXT_PUBLIC_SUPABASE_URL=https://bwmfinfudaqudeibmfqi.supabase.co
-ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_V49T1IvBS4pJGvFmk1_AKw_2fUyBGR2
+# Адрес FastAPI-шлюза вшивается в клиентский бандл на этапе сборки.
+ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 
 RUN npm run build
 

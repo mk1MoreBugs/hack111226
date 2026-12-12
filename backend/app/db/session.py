@@ -5,10 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.config import settings
 from app.core.outbox import Outbox, outbox_var
 
-# Supabase transaction pooler (PgBouncer, port 6543) does not support session-level
-# prepared statements, so disable asyncpg's prepared statement cache there.
+# Пуллеры PgBouncer не поддерживают session-level prepared statements,
+# поэтому при подключении через них кэш подготовленных выражений отключаем.
 _connect_args = (
-    {"statement_cache_size": 0} if ".pooler.supabase.com" in settings.database_url else {}
+    {"statement_cache_size": 0} if ".pooler." in settings.database_url else {}
 )
 
 engine = create_async_engine(
