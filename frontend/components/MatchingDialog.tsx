@@ -54,6 +54,11 @@ const BAND_META: Record<string, { label: string; tone: ChipTone }> = {
   low: { label: "Низкая совместимость", tone: "neutral" },
 };
 
+/** Внутренние теги движка → понятный ЛПР текст; остальные не показываем. */
+const TAG_LABELS: Record<string, string> = {
+  near_top: "Почти лидер",
+};
+
 const clampPercent = (value: number): number => Math.max(0, Math.min(100, value * 100));
 
 /**
@@ -224,15 +229,14 @@ export function MatchingDialog({
 
           {!leadIsPersisted && (
             <Alert severity="info" variant="outlined">
-              Заявка ещё не сохранена в базе. Движок подбирает исполнителей только по заявкам из базы: проведите
-              диагностику и опубликуйте заявку, чтобы получить реальную подборку.
+              Заявка ещё не сохранена. Чтобы получить подборку, проведите диагностику и опубликуйте заявку.
             </Alert>
           )}
 
           {assignedPilot && (
             <Alert severity="success" variant="outlined">
               Исполнитель уже назначен: <b>{assignedPilot.performer_name ?? "исполнитель из подборки"}</b>. Бюджет
-              заморожен в эскроу, подборка ниже остаётся для сравнения — назначить второго нельзя.
+              зарезервирован под проект — назначить второго нельзя.
             </Alert>
           )}
 
@@ -257,7 +261,7 @@ export function MatchingDialog({
       <DialogActions sx={{ px: 3, py: 2, gap: 2 }}>
         {!isSmall && (
           <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
-            Подборка детерминированная: одинаковые данные заявки и веса дают тот же результат.
+            Одинаковые данные заявки всегда дают одинаковую подборку.
           </Typography>
         )}
         <Button onClick={onClose}>Закрыть</Button>
@@ -282,50 +286,37 @@ function MatchingResult({
   const candidates = matching.candidates ?? [];
   const rejected = matching.rejected ?? [];
   const failed = matching.run?.self_check?.failed ?? [];
-  const passed = matching.run?.self_check?.passed ?? [];
-  const stages = matching.run?.stages ?? [];
 
   return (
     <Stack spacing={2.5}>
       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75 }}>
-        <ToneChip tone="primary" label={`Веса: ${weightsProfileLabel(matching.weights_profile)}`} />
-        {matching.algorithm_version && <ToneChip tone="neutral" label={`Алгоритм ${matching.algorithm_version}`} />}
-        {matching.dataset_version && <ToneChip tone="neutral" label={`Датасет ${matching.dataset_version}`} />}
-        <ToneChip
-          tone={failed.length > 0 ? "warning" : "success"}
-          label={failed.length > 0 ? `Самопроверка: ${failed.length} замечания` : `Самопроверка пройдена (${passed.length})`}
-        />
+        <ToneChip tone="primary" label={`Вариант подбора: ${weightsProfileLabel(matching.weights_profile)}`} />
+        {failed.length === 0 && <ToneChip tone="success" label="Проверка пройдена" />}
       </Stack>
 
       {failed.length > 0 && (
         <Alert severity="warning" variant="outlined">
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Самопроверка объяснений нашла замечания
+            Проверка подборки нашла замечания
           </Typography>
-          <Stack component="ul" spacing={0.25} sx={{ m: 0, pl: 2.5 }}>
-            {failed.map((item) => (
-              <Typography key={item} component="li" variant="body2">
-                {item}
-              </Typography>
-            ))}
-          </Stack>
+          <Typography variant="body2">
+            Результат показан, но рекомендуем пересчитать подборку.
+          </Typography>
         </Alert>
       )}
 
       <Box>
         <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-          Топ-{candidates.length} исполнителей
+          Лучшие исполнители ({candidates.length})
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Отсортированы движком по скору. Fit — совместимость с заявкой по шкале 0–100, уверенность — доля заполненных
-          полей заявки, на которых считался скор.
+          Отсортированы по совместимости с заявкой — от лучшего к менее подходящему.
         </Typography>
       </Box>
 
       {candidates.length === 0 ? (
         <Alert severity="info" variant="outlined">
-          Подходящих исполнителей не нашлось. Движок не подставляет кандидатов, которые не проходят условия заявки —
-          уточните бюджет или сроки и пересчитайте подборку.
+          Подходящих исполнителей не нашлось. Измените бюджет или сроки заявки и попробуйте снова.
         </Alert>
       ) : (
         <Stack spacing={2}>
@@ -344,12 +335,6 @@ function MatchingResult({
       )}
 
       {rejected.length > 0 && <RejectedList rejected={rejected} />}
-
-      {stages.length > 0 && (
-        <Typography variant="caption" color="text.secondary">
-          Конвейер: {stages.map((stage) => `${stage.name} — ${Math.round(stage.ms)} мс`).join(" · ")}
-        </Typography>
-      )}
     </Stack>
   );
 }
@@ -384,7 +369,7 @@ function CandidateCard({
         ? "Этот исполнитель уже получил проект по заявке"
         : assignedProfileId !== null
           ? "Исполнитель уже назначен: назначить второго нельзя"
-          : "Создать пилот, заморозить бюджет в эскроу и открыть проект исполнителю";
+          : "Назначить этого исполнителя на заявку";
 
   return (
     <Card variant="outlined">
@@ -406,7 +391,7 @@ function CandidateCard({
               {candidate.fit}
             </Typography>
             <Typography variant="body2" sx={{ display: "block", mt: 0.5, color: tokens.textSecondary }}>
-              fit из 100
+              совместимость
             </Typography>
           </Box>
 
@@ -436,8 +421,7 @@ function CandidateCard({
             </Stack>
 
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.25 }}>
-              #{candidate.rank} в подборке · уверенность {percent(candidate.confidence)} · скор{" "}
-              {candidate.score.toFixed(2).replace(".", ",")}
+              #{candidate.rank} в подборке
             </Typography>
 
             <Typography variant="body2" sx={{ mt: 1 }}>
@@ -508,17 +492,18 @@ function CandidateCard({
 
             {(candidate.tags.length > 0 || candidate.evidence_case_ids.length > 0) && (
               <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75, mt: 1.5 }}>
-                {candidate.tags.map((tag) => (
-                  <Chip key={tag} size="small" variant="outlined" label={tag} sx={{ borderRadius: "10px" }} />
-                ))}
-                {candidate.evidence_case_ids.map((caseId) => (
+                {candidate.tags.map((tag) => {
+                  const label = TAG_LABELS[tag];
+                  if (!label) return null;
+                  return <Chip key={tag} size="small" variant="outlined" label={label} sx={{ borderRadius: "10px" }} />;
+                })}
+                {candidate.evidence_case_ids.length > 0 && (
                   <Chip
-                    key={caseId}
                     size="small"
-                    label={`кейс ${caseId}`}
+                    label="Есть похожие проекты"
                     sx={{ borderRadius: "10px", bgcolor: tokens.surfaceContainerHigh, color: tokens.textPrimary }}
                   />
-                ))}
+                )}
               </Stack>
             )}
 
@@ -531,7 +516,7 @@ function CandidateCard({
                   aria-expanded={detailsOpen}
                   sx={{ px: 0, minHeight: 32 }}
                 >
-                  Из чего сложился скор
+                  Почему такая оценка
                 </Button>
                 <Collapse in={detailsOpen} unmountOnExit>
                   <Stack spacing={1} sx={{ mt: 1 }}>
@@ -540,13 +525,13 @@ function CandidateCard({
                         <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", justifyContent: "space-between" }}>
                           <Typography variant="body2">{componentLabel(component.key)}</Typography>
                           <Typography variant="caption" color="text.secondary">
-                            вес {Math.round(component.weight * 100)}% · вклад {percent(component.contribution, 1)}
+                            влияние {Math.round(component.weight * 100)}%
                           </Typography>
                         </Stack>
                         <LinearProgress
                           variant="determinate"
                           value={clampPercent(component.contribution)}
-                          aria-label={`Вклад компонента «${componentLabel(component.key)}»`}
+                          aria-label={`Влияние компонента «${componentLabel(component.key)}»`}
                           sx={{ mt: 0.5 }}
                         />
                       </Box>
@@ -567,11 +552,10 @@ function RejectedList({ rejected }: { rejected: RejectedCandidate[] }) {
   return (
     <Box>
       <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-        Отсеяны жёсткими фильтрами ({rejected.length})
+        Не подошли по обязательным условиям ({rejected.length})
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        Эти исполнители не проходят обязательные условия заявки, поэтому в ранжирование не попали — даже если хорошо
-        совпадают по смыслу.
+        Эти исполнители не подходят по обязательным условиям заявки, поэтому в список не попали.
       </Typography>
       <Stack spacing={1}>
         {rejected.map((item, index) => (
@@ -591,7 +575,7 @@ function RejectedList({ rejected }: { rejected: RejectedCandidate[] }) {
               <ToneChip tone="warning" label={filterReason(item.filter_code)} />
               {typeof item.would_score === "number" && (
                 <Typography variant="caption" color="text.secondary">
-                  был бы скор {percent(item.would_score)}
+                  совместимость была бы {percent(item.would_score)}
                 </Typography>
               )}
             </Stack>

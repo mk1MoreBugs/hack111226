@@ -63,7 +63,7 @@ class HardFilter:
 
         availability = capabilities.get("availability") or {}
         if availability.get("status") == "unavailable":
-            return FILTER_UNAVAILABLE, "исполнитель недоступен (status = unavailable)"
+            return FILTER_UNAVAILABLE, "исполнитель сейчас недоступен"
 
         deployment = lead.constraints.get("deployment") if lead.constraints else None
         if deployment == "on_prem":
@@ -75,8 +75,8 @@ class HardFilter:
             if not has_external_ai and not has_internal:
                 return (
                     FILTER_COMPLIANCE,
-                    "заявка требует on-prem, а у исполнителя нет поддерживаемого "
-                    "внутреннего режима развёртывания",
+                    "заявка требует размещения на вашем сервере, а у исполнителя нет "
+                    "такого режима работы",
                 )
 
         return None

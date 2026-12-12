@@ -34,6 +34,10 @@ import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceW
 import { useColorMode } from "./ColorModeContext";
 import { contrastOn, useTokens } from "@/lib/theme";
 
+const DRAWER_WIDTH = 264;
+
+const TOOLBAR_MIN_HEIGHT = { xs: 60, sm: 68 };
+
 interface NavItem {
   href: string;
   label: string;
@@ -55,16 +59,16 @@ interface AppShellProps {
 }
 
 /**
- * App chrome: brand-only header with a hamburger that opens the side
- * navigation drawer, the theme toggle and the mobile bottom navigation.
- * The single AI-diagnostics entry point lives in the page content.
+ * App chrome: a pinned left panel that carries the logo and the navigation as one
+ * continuous surface, with the page header to its right. On tablet the panel collapses
+ * behind a hamburger drawer; on phones the bottom bar handles navigation.
  */
 export default function AppShell({ children }: AppShellProps) {
   const theme = useTheme();
   const tokens = useTokens();
   const pathname = usePathname();
   const router = useRouter();
-  const isTablet = useMediaQuery(theme.breakpoints.up("md"));
+  const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
   const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const { mode, toggleMode } = useColorMode();
@@ -82,54 +86,33 @@ export default function AppShell({ children }: AppShellProps) {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh", bgcolor: "background.default" }}>
-      <AppBar position="sticky" elevation={0} sx={{ borderBottom: `1px solid ${tokens.outlineVariant}` }}>
-        <Toolbar sx={{ gap: { xs: 1, sm: 1.5 }, minHeight: { xs: 60, sm: 68 }, px: { xs: 1.5, sm: 2, md: 3 } }}>
-          {/* On mobile the same four destinations are already in the bottom bar. */}
+    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default" }}>
+      <AppBar
+        position="fixed"
+        elevation={0}
+        sx={{
+          width: isDesktop ? `calc(100% - ${DRAWER_WIDTH}px)` : "100%",
+          ml: isDesktop ? `${DRAWER_WIDTH}px` : 0,
+          zIndex: (t) => t.zIndex.drawer + 1,
+          borderBottom: `1px solid ${tokens.outlineVariant}`,
+        }}
+      >
+        <Toolbar sx={{ gap: { xs: 1, sm: 1.5 }, minHeight: TOOLBAR_MIN_HEIGHT, px: { xs: 1.5, sm: 2, md: 3 } }}>
+          {/* Hamburger only on tablet (phones use the bottom bar, desktop has the pinned menu). */}
           <IconButton
             edge="start"
             onClick={() => setDrawerOpen(true)}
             aria-label="Открыть боковое меню"
-            sx={{ display: { xs: "none", sm: "inline-flex" } }}
+            sx={{ display: { xs: "none", sm: "inline-flex", md: "none" } }}
           >
             <MenuRoundedIcon />
           </IconButton>
-
-          <Stack
-            direction="row"
-            spacing={1.25}
-            component={Link}
-            href="/"
-            aria-label="ЯсноПросто — на главную"
-            sx={{ alignItems: "center", textDecoration: "none", color: "inherit", flexShrink: 0 }}
-          >
-            <Box
-              sx={{
-                width: 38,
-                height: 38,
-                borderRadius: "13px",
-                display: "grid",
-                placeItems: "center",
-                background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
-                // The gradient's lightest stop decides the ink: white in light mode, near-black in dark.
-                color: contrastOn(tokens.secondary),
-                flexShrink: 0,
-              }}
-            >
-              <AccountBalanceWalletRoundedIcon fontSize="small" />
-            </Box>
-            <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800, display: { xs: "none", sm: "block" } }}>
-              ЯсноПросто
-            </Typography>
-          </Stack>
-
-          <Divider orientation="vertical" flexItem sx={{ my: 2, display: { xs: "none", md: "block" } }} />
 
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700 }}>
               {activeItem.label}
             </Typography>
-            {isTablet && (
+            {isDesktop && (
               <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
                 {activeItem.hint}
               </Typography>
@@ -144,59 +127,44 @@ export default function AppShell({ children }: AppShellProps) {
         </Toolbar>
       </AppBar>
 
+      {isDesktop && (
+        <Drawer
+          variant="permanent"
+          sx={{
+            width: DRAWER_WIDTH,
+            flexShrink: 0,
+            "& .MuiDrawer-paper": {
+              width: DRAWER_WIDTH,
+              boxSizing: "border-box",
+              boxShadow: "none",
+              borderRight: `1px solid ${tokens.outlineVariant}`,
+            },
+          }}
+        >
+          <Box sx={{ px: 2, py: 2 }}>
+            <Brand />
+          </Box>
+          <Divider />
+          <NavList activeHref={activeHref} onNavigate={navigate} />
+        </Drawer>
+      )}
+
+      <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Toolbar sx={{ minHeight: TOOLBAR_MIN_HEIGHT }} />
+        <Box sx={{ px: { xs: 1.5, sm: 3, md: 4 }, py: { xs: 2, sm: 3 }, pb: { xs: 11, sm: 3 }, maxWidth: 1440, width: "100%", mx: "auto" }}>
+          {children}
+        </Box>
+      </Box>
+
       <Drawer anchor="left" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
-        <Box sx={{ width: 288, pt: 2, pb: 1 }} role="presentation">
-          <Stack direction="row" spacing={1.25} sx={{ alignItems: "center", px: 2, mb: 1 }}>
-            <Box
-              sx={{
-                width: 38,
-                height: 38,
-                borderRadius: "13px",
-                display: "grid",
-                placeItems: "center",
-                background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
-                color: contrastOn(tokens.secondary),
-                flexShrink: 0,
-              }}
-            >
-              <AccountBalanceWalletRoundedIcon fontSize="small" />
-            </Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
-              ЯсноПросто
-            </Typography>
-          </Stack>
-
+        <Box sx={{ width: DRAWER_WIDTH, pt: 2, pb: 1 }} role="presentation">
+          <Box sx={{ px: 2, mb: 1.5 }}>
+            <Brand />
+          </Box>
           <Divider sx={{ mb: 1 }} />
-
-          <List sx={{ px: 1 }}>
-            {NAV_ITEMS.map((item) => (
-              <ListItem key={item.href} disablePadding>
-                <ListItemButton
-                  selected={item.href === activeHref}
-                  onClick={() => navigate(item.href)}
-                  sx={{ borderRadius: "12px", mb: 0.5 }}
-                >
-                  <ListItemIcon sx={{ minWidth: 40, color: item.href === activeHref ? tokens.primary : "text.secondary" }}>
-                    {item.icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={item.persona}
-                    secondary={item.hint}
-                    slotProps={{ primary: { sx: { fontWeight: 700 } } }}
-                  />
-                </ListItemButton>
-              </ListItem>
-            ))}
-          </List>
+          <NavList activeHref={activeHref} onNavigate={navigate} />
         </Box>
       </Drawer>
-
-      <Box
-        component="main"
-        sx={{ flex: 1, px: { xs: 1.5, sm: 3, md: 4 }, py: { xs: 2, sm: 3 }, pb: { xs: 11, sm: 3 }, maxWidth: 1440, width: "100%", mx: "auto" }}
-      >
-        {children}
-      </Box>
 
       {isCompact && (
         <BottomNavigation
@@ -211,6 +179,65 @@ export default function AppShell({ children }: AppShellProps) {
         </BottomNavigation>
       )}
     </Box>
+  );
+}
+
+function Brand() {
+  const tokens = useTokens();
+  return (
+    <Stack
+      direction="row"
+      spacing={1.25}
+      component={Link}
+      href="/"
+      aria-label="ЯсноПросто — на главную"
+      sx={{ alignItems: "center", textDecoration: "none", color: "inherit" }}
+    >
+      <Box
+        sx={{
+          width: 38,
+          height: 38,
+          borderRadius: "13px",
+          display: "grid",
+          placeItems: "center",
+          background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
+          // The gradient's lightest stop decides the ink: white in light mode, near-black in dark.
+          color: contrastOn(tokens.secondary),
+          flexShrink: 0,
+        }}
+      >
+        <AccountBalanceWalletRoundedIcon fontSize="small" />
+      </Box>
+      <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+        ЯсноПросто
+      </Typography>
+    </Stack>
+  );
+}
+
+function NavList({ activeHref, onNavigate }: { activeHref: string; onNavigate: (href: string) => void }) {
+  const tokens = useTokens();
+  return (
+    <List sx={{ px: 1 }}>
+      {NAV_ITEMS.map((item) => (
+        <ListItem key={item.href} disablePadding>
+          <ListItemButton
+            selected={item.href === activeHref}
+            onClick={() => onNavigate(item.href)}
+            sx={{ borderRadius: "12px", mb: 0.5 }}
+          >
+            <ListItemIcon sx={{ minWidth: 40, color: item.href === activeHref ? tokens.primary : "text.secondary" }}>
+              {item.icon}
+            </ListItemIcon>
+            <ListItemText
+              primary={item.persona}
+              secondary={item.hint}
+              slotProps={{ primary: { sx: { fontWeight: 700 } } }}
+            />
+          </ListItemButton>
+        </ListItem>
+      ))}
+    </List>
   );
 }
 

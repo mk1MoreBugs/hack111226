@@ -154,7 +154,7 @@ export default function PerformerPage() {
       owner_user_id: SEED.performerUser,
       performer_profile_id: SEED.performerProfile,
       mentor_mentee_link_id: null,
-      team_composition: [{ user_id: null, full_name: "Андрей Мельников", role: "performer" }],
+      team_composition: [{ user_id: null, full_name: "ООО «КП-Автоматика»", role: "performer" }],
       curator_role: "performer",
       review_terms: { reviewer: "customer", cadence },
       cover_letter: coverLetter,
@@ -303,7 +303,7 @@ export default function PerformerPage() {
                           {lead?.title ?? `Задача ${proposal.lead_id}`}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          отправлен {dateTime(proposal.created_at)} · команда: {proposal.team_composition.map((t) => t.full_name).join(", ")}
+                          отправлен {dateTime(proposal.created_at)} · компания: {proposal.team_composition.map((t) => t.full_name).join(", ")}
                         </Typography>
                         {proposal.cover_letter && (
                           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
@@ -427,7 +427,7 @@ export default function PerformerPage() {
               <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <GroupRoundedIcon fontSize="small" sx={{ color: "text.secondary" }} />
                 <Typography variant="caption" color="text.secondary">
-                  Команда: Андрей Мельников (исполнитель) · наставник подключается на Stage 1 при формате «Наставник + Стажёр»
+                  Компания: ООО «КП-Автоматика» (исполнитель)
                 </Typography>
               </Stack>
 
@@ -458,7 +458,7 @@ const DEMO_PROPOSALS: Proposal[] = [
     owner_user_id: SEED.performerUser,
     performer_profile_id: SEED.performerProfile,
     mentor_mentee_link_id: null,
-    team_composition: [{ user_id: null, full_name: "Андрей Мельников", role: "performer" }],
+    team_composition: [{ user_id: null, full_name: "ООО «КП-Автоматика»", role: "performer" }],
     curator_role: "performer",
     review_terms: { reviewer: "customer", cadence: "weekly" },
     cover_letter: "Классификация обращений — мой основной профиль: соберу разметку, обучу catboost-классификатор и подключу человека на спорных кейсах.",
@@ -471,7 +471,7 @@ const DEMO_PROPOSALS: Proposal[] = [
     owner_user_id: SEED.performerUser,
     performer_profile_id: SEED.performerProfile,
     mentor_mentee_link_id: null,
-    team_composition: [{ user_id: null, full_name: "Андрей Мельников", role: "performer" }],
+    team_composition: [{ user_id: null, full_name: "ООО «КП-Автоматика»", role: "performer" }],
     curator_role: "performer",
     review_terms: { reviewer: "customer", cadence: "biweekly" },
     cover_letter: "Агент КП: уже делал похожий проект в оптовой торговле — сократил подготовку с 45 до 18 минут за 6 недель.",

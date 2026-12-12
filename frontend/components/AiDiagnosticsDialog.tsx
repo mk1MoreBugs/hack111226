@@ -174,21 +174,6 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     }
   };
 
-  const renderSuggestionRow = () => (
-    <Box sx={{ display: "flex", gap: 1, pb: 1, overflowX: "auto", flexShrink: 0 }}>
-      {question.suggestions.map((s) => (
-        <Chip
-          key={s}
-          label={s}
-          size="small"
-          variant="outlined"
-          onClick={() => pickSuggestion(s)}
-          sx={{ flexShrink: 0, cursor: "pointer", borderColor: alpha(tokens.primary, 0.4) }}
-        />
-      ))}
-    </Box>
-  );
-
   return (
     <>
       <Dialog
@@ -261,6 +246,32 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                   </Typography>
                 </Box>
               ))}
+
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "center",
+                  flexWrap: "wrap",
+                  gap: 1.25,
+                  pt: 0.5,
+                }}
+              >
+                {question.suggestions.map((s) => (
+                  <Chip
+                    key={s}
+                    label={s}
+                    variant="outlined"
+                    onClick={() => pickSuggestion(s)}
+                    sx={{
+                      cursor: "pointer",
+                      borderColor: alpha(tokens.primary, 0.4),
+                      fontSize: "1.15rem",
+                      height: "auto",
+                      "& .MuiChip-label": { px: 2, py: 1.25 },
+                    }}
+                  />
+                ))}
+              </Stack>
             </Box>
           )}
 
@@ -395,9 +406,8 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           {/* Footer */}
           {phase === "chat" && (
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
-              {renderSuggestionRow()}
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                Выберите подсказку или напишите свой ответ — Enter отправляет сообщение.
+                Выберите вариант выше или напишите свой ответ — Enter отправляет сообщение.
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
                 <TextField

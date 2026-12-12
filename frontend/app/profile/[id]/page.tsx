@@ -24,7 +24,7 @@ import { formatKpiValue, initials, money, shortDate } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 
 const DELIVERY_MODE_LABELS: Record<string, string> = {
-  company: "Команда",
+  company: "Компания",
   mentor_mentee: "Наставник + Стажёр",
 };
 

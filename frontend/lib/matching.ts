@@ -3,27 +3,27 @@ import type { Matching, Pilot, WeightsProfile } from "./types";
 
 /** Профили весов движка v2: меняют баланс компонентов, а не список кандидатов. */
 export const WEIGHTS_PROFILES: { key: WeightsProfile; label: string; hint: string }[] = [
-  { key: "balanced", label: "Сбалансированный", hint: "Смысл задачи, отрасль и подтверждённые кейсы весят примерно одинаково." },
-  { key: "cheap", label: "Дешевле", hint: "Выше вес коммерческих условий и скорости ответа." },
-  { key: "fast", label: "Быстрее", hint: "Выше вес доступности исполнителя в срок пилота." },
-  { key: "quality", label: "Качество", hint: "Выше вес подтверждённых кейсов и доверия к исполнителю." },
+  { key: "balanced", label: "Сбалансированный", hint: "Подходит в большинстве случаев: смысл, отрасль и опыт учитываются одинаково." },
+  { key: "cheap", label: "Дешевле", hint: "Покажет исполнителей с более доступными ценами." },
+  { key: "fast", label: "Быстрее", hint: "Покажет исполнителей, готовых начать раньше." },
+  { key: "quality", label: "Качество", hint: "Покажет самых опытных и проверенных исполнителей." },
 ];
 
 const COMPONENT_LABELS: Record<string, string> = {
-  semantic: "Смысловое совпадение",
-  domain: "Отрасль и домен",
-  evidence: "Подтверждённые кейсы",
-  systems: "Совпадение систем",
+  semantic: "Соответствие задаче",
+  domain: "Отрасль",
+  evidence: "Опыт и проекты",
+  systems: "Знакомые системы",
   commercial: "Бюджет и условия",
-  trust: "Доверие и репутация",
+  trust: "Надёжность",
   availability: "Доступность",
   responsiveness: "Скорость ответа",
 };
 
 const FILTER_REASONS: Record<string, string> = {
   budget_below_minimum: "Бюджет ниже минимума",
-  unavailable: "Недоступен в срок",
-  compliance_conflict: "Конфликт комплаенса",
+  unavailable: "Сейчас недоступен",
+  compliance_conflict: "Не подходит по требованиям",
 };
 
 /** Ключ компонента скоринга → человекочитаемое название; неизвестный ключ не теряем. */
