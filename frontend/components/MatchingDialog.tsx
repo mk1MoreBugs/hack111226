@@ -43,7 +43,6 @@ import {
   matchingErrorText,
   UUID_PATTERN,
   WEIGHTS_PROFILES,
-  weightsProfileLabel,
 } from "@/lib/matching";
 import { tonal, useTokens } from "@/lib/theme";
 import type { Lead, Matching, MatchingCandidate, Pilot, RejectedCandidate, WeightsProfile } from "@/lib/types";
@@ -289,11 +288,6 @@ function MatchingResult({
 
   return (
     <Stack spacing={2.5}>
-      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.75 }}>
-        <ToneChip tone="primary" label={`Вариант подбора: ${weightsProfileLabel(matching.weights_profile)}`} />
-        {failed.length === 0 && <ToneChip tone="success" label="Проверка пройдена" />}
-      </Stack>
-
       {failed.length > 0 && (
         <Alert severity="warning" variant="outlined">
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
@@ -377,7 +371,7 @@ function CandidateCard({
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
           <Box
             sx={{
-              width: { xs: "100%", sm: 96 },
+              width: { xs: "100%", sm: 120 },
               flexShrink: 0,
               px: 1,
               py: 1.25,
@@ -390,7 +384,10 @@ function CandidateCard({
             <Typography variant="h3" sx={{ color: bandColor, fontWeight: 800, lineHeight: 1 }}>
               {candidate.fit}
             </Typography>
-            <Typography variant="body2" sx={{ display: "block", mt: 0.5, color: tokens.textSecondary }}>
+            <Typography
+              variant="caption"
+              sx={{ display: "block", mt: 0.5, color: tokens.textSecondary }}
+            >
               совместимость
             </Typography>
           </Box>

@@ -189,6 +189,23 @@ TASK_TYPE_ORDER: tuple[str, ...] = (
     "onboarding",
 )
 
+# Engine task-type key -> human-readable label shown to the decision maker.
+TASK_TYPE_LABELS: dict[str, str] = {
+    "classification": "классификация",
+    "extraction": "извлечение данных",
+    "assistant": "ассистент",
+    "routing": "маршрутизация",
+    "analytics": "аналитика",
+    "document_drafting": "подготовка документов",
+    "planning": "планирование",
+    "onboarding": "адаптация сотрудников",
+}
+
+
+def task_type_label(key: str) -> str:
+    return TASK_TYPE_LABELS.get(key, key)
+
+
 # task_type -> keyword patterns (applied on lower-cased, ё->е text).
 TASK_TYPE_PATTERNS: dict[str, tuple[str, ...]] = {
     "classification": (
