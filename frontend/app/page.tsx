@@ -21,8 +21,11 @@ import { apiGet } from "@/lib/api";
 import { emitOpenDiagnostics } from "@/lib/events";
 import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers } from "@/lib/demoData";
+import { portfolioFor } from "@/lib/portfolio";
 import { useTokens, tonal } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import type { Lead } from "@/lib/types";
+import { AlignVerticalCenter } from "@mui/icons-material";
 
 const STEPS = [
   { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "9 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
@@ -48,6 +51,12 @@ export default function MarketplacePage() {
     [],
   );
 
+  // Портфолио отдаётся карточке целиком: из него же считается плашка «N подтверждённых кейсов».
+  const portfolioByPerformer = React.useMemo(
+    () => new Map(performers.map((performer) => [performer.id, portfolioFor(performer.id)])),
+    [performers],
+  );
+
   const scrollToCatalog = () => {
     document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -63,8 +72,8 @@ export default function MarketplacePage() {
           border: `1px solid ${alpha(tokens.primary, 0.2)}`,
         }}
       >
-        <Typography variant="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
-          От идеи до подтверждённого ИИ-кейса — через диагностику, пилот и эскроу
+        <Typography variant="h2" sx={{ fontSize: { xs: "1.6rem", sm: "2rem", md: "2.25rem", lg: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
+          От идеи до подтверждённого ИИ-кейса
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5, maxWidth: 640 }}>
           Опишите боль — AI соберёт ТЗ и KPI, подберёт исполнителей с подтверждённым опытом, а оплата уйдёт только после приёмки результатов.
@@ -73,9 +82,6 @@ export default function MarketplacePage() {
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 3 }}>
           <Button size="large" variant="contained" startIcon={<SmartToyRoundedIcon />} onClick={emitOpenDiagnostics} sx={{ px: 3, py: 1.4 }}>
             Пройти AI-диагностику
-          </Button>
-          <Button size="large" variant="outlined" onClick={scrollToCatalog} endIcon={<ArrowForwardRoundedIcon />} sx={{ px: 3, py: 1.4 }}>
-            Смотреть каталог
           </Button>
         </Stack>
       </Box>
@@ -87,7 +93,7 @@ export default function MarketplacePage() {
           sx={{
             display: "grid",
             gap: 1.5,
-            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(5, 1fr)" },
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)", lg: "repeat(4, 1fr)", xl: "repeat(5, 1fr)" },
           }}
         >
           {STEPS.map((step, i) => (
@@ -96,9 +102,9 @@ export default function MarketplacePage() {
                 <Stack direction="row" spacing={1.25} sx={{alignItems: "center",  mb: 1 }}>
                   <Box
                     sx={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: "11px",
+                      width: scalePx(34),
+                      height: scalePx(34),
+                      borderRadius: "15px",
                       display: "grid",
                       placeItems: "center",
                       bgcolor: tonal(i % 2 === 0 ? tokens.primary : tokens.secondary, 0.14),
@@ -152,7 +158,12 @@ export default function MarketplacePage() {
         />
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(2, 1fr)" } }}>
           {performers.map((performer) => (
-            <PerformerCard key={performer.id} performer={performer} onOpen={() => router.push(`/profile/${performer.id}`)} />
+            <PerformerCard
+              key={performer.id}
+              performer={performer}
+              cases={portfolioByPerformer.get(performer.id) ?? []}
+              onOpen={() => router.push(`/profile/${performer.id}`)}
+            />
           ))}
         </Box>
       </Box>

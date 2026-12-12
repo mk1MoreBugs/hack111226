@@ -51,7 +51,7 @@ class DiagnosticService:
 
     async def _history(self, session_id: uuid.UUID) -> list[Message]:
         messages = await self.repo.list_messages(session_id)
-        return [Message(sender=m.sender, content=m.content) for m in messages]
+        return [Message(sender=m.sender, content=m.content, created_at=m.created_at) for m in messages]
 
     async def _lead_by_session(self, session_id: uuid.UUID) -> Lead | None:
         return await self.repo.get_lead_by_session(session_id)
@@ -263,8 +263,8 @@ class DiagnosticService:
         leads = await self.repo.list_all_leads()
         return [LeadRead.model_validate(lead) for lead in leads]
 
-    async def list_published_leads(self) -> list[LeadRead]:
-        leads = await self.repo.list_published_leads()
+    async def list_active_leads(self) -> list[LeadRead]:
+        leads = await self.repo.list_active_leads()
         return [LeadRead.model_validate(lead) for lead in leads]
 
     async def get_lead(self, lead_id: uuid.UUID) -> LeadRead:

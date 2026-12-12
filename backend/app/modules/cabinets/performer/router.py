@@ -29,7 +29,7 @@ async def list_projects(service: PilotsEscrowService = Depends(get_pilots_escrow
 
 @router.get("/leads", response_model=list[LeadRead])
 async def list_leads(service: DiagnosticService = Depends(get_diagnostic_service)):
-    return await service.list_published_leads()
+    return await service.list_active_leads()
 
 
 @router.get("/leads/{lead_id}", response_model=LeadRead)

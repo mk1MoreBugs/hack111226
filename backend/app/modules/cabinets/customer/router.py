@@ -123,6 +123,14 @@ async def assign_performer(
     return await service.assign_performer(lead_id, payload)
 
 
+@router.post("/leads/{lead_id}/start", response_model=PilotRead)
+async def start_implementation(
+    lead_id: uuid.UUID, service: PilotsEscrowService = Depends(get_pilots_escrow_service)
+):
+    """ЛПР запускает внедрение: заявка переходит из «Исполнитель выбран» в «В работе»."""
+    return await service.start_implementation(lead_id)
+
+
 @router.post("/leads/{lead_id}/pilot", response_model=PilotRead, status_code=201)
 async def create_pilot(
     lead_id: uuid.UUID,
@@ -153,6 +161,14 @@ async def confirm_kpi(
     service: PilotsEscrowService = Depends(get_pilots_escrow_service),
 ):
     return await service.confirm_kpi(pilot_id, milestone_id, payload)
+
+
+@router.post("/pilots/{pilot_id}/complete", response_model=PilotRead)
+async def complete_implementation(
+    pilot_id: uuid.UUID, service: PilotsEscrowService = Depends(get_pilots_escrow_service)
+):
+    """ЛПР завершает внедрение: этапы закрываются, остаток бюджета выплачивается исполнителю."""
+    return await service.complete_implementation(pilot_id)
 
 
 @router.post("/pilots/{pilot_id}/disputes", response_model=DisputeRead, status_code=201)

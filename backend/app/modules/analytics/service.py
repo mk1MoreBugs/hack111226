@@ -13,7 +13,7 @@ _STAGES = [
     ("diagnostic_completed", "Диагностика"),
     ("performer_selected", "Выбор исполнителя"),
     ("sandbox_run_finished", "Песочница"),
-    ("escrow_held", "Сделка эскроу"),
+    ("escrow_held", "Бюджет зарезервирован"),
     ("case_confirmed", "Подтверждённый кейс"),
 ]
 

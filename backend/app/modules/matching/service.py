@@ -83,6 +83,8 @@ class MatchingService:
         lead = await self.session.get(Lead, lead_id)
         if lead is None:
             raise NotFoundError("Заявка не найдена")
+        if lead.customer_user_id != self.user.id:
+            raise PermissionDeniedError("Нет доступа к этой заявке")
 
         lead_profile = self._to_lead_profile(lead)
         snapshot_hash = lead_snapshot_hash(
@@ -142,6 +144,9 @@ class MatchingService:
         for previous in await self.repo.list_active_matchings(lead.id):
             if previous.id != matching.id:
                 previous.status = "superseded"
+
+        if lead.status == "published":
+            lead.status = "matching"
 
         await self.session.commit()
         return await self._compose_matching(matching)

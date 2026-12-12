@@ -212,12 +212,28 @@ export interface Matching {
   candidates: MatchingCandidate[];
 }
 
+/**
+ * Кейс портфолио. Narrative-поля (`title`, `problem`, `solution`, `result`) описывают
+ * историю внедрения; `task` — формулировка для движка подбора (название + проблема),
+ * поэтому в демо-фикстурах его можно не дублировать.
+ */
 export interface PortfolioCase {
   id: string;
   performer_profile_id: string;
-  pilot_id: string;
+  /** Reference-кейс из датасета не привязан к пилоту — как и nullable-колонка в БД. */
+  pilot_id?: string | null;
   industry: string;
-  task: string;
+  task?: string;
+  /** Название кейса для портфолио. */
+  title?: string;
+  /** Процесс и боль заказчика до внедрения. */
+  problem?: string;
+  /** Что именно внедрили. */
+  solution?: string;
+  /** Измеримый итог внедрения. */
+  result?: string;
+  /** Срок внедрения, дней. */
+  duration_days?: number | null;
   plan_kpis: Kpi[];
   actual_kpis: Kpi[];
   mentor_user_id: string | null;
@@ -329,6 +345,31 @@ export interface FunnelEvent {
   payload: Record<string, unknown>;
   occurred_at: string;
   published: boolean;
+}
+
+/** Стадия воронки платформы: `AnalyticsService.get_funnel` считает её по журналу событий. */
+export interface FunnelStage {
+  stage: string;
+  count: number;
+  /** Доля перехода из предыдущей стадии (0..1); у первой стадии и разрывов — null. */
+  conversion: number | null;
+  avg_days: number | null;
+  escrow_volume: number;
+}
+
+export interface FunnelRead {
+  stages: FunnelStage[];
+  escrow_volume_total: number;
+  avg_time_days: number | null;
+}
+
+/** Демо-персона из `/api/v1/demo/personas`: аудит подписывает ею `actor_user_id`. */
+export interface PersonaRef {
+  slug: string;
+  title: string;
+  role_slug: string;
+  user_id: string;
+  full_name: string;
 }
 
 export type Row = { id: string };

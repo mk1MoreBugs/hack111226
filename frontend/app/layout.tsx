@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ЯсноПросто — маркетплейс ИИ-решений",
-  description: "Диагностика → подбор исполнителя → пилот → эскроу → подтверждённый кейс",
+  description: "Диагностика → подбор исполнителя → внедрение → подтверждённый кейс",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -23,21 +23,24 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
   useMediaQuery,
-} from "@mui/material";import { alpha, useTheme } from "@mui/material/styles";
+} from "@mui/material";import { useTheme } from "@mui/material/styles";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
+import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio";
 import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
-import { demoLeads, demoPerformers, demoPortfolioCases, demoProjects } from "@/lib/demoData";
-import { dateTime, formatKpiValue, money, relativeTime, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
+import { demoLeads, demoPerformers, demoProjects } from "@/lib/demoData";
+import { portfolioFor } from "@/lib/portfolio";
+import { ClientTime } from "@/components/ClientTime";
+import { money, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
+import { CONTENT_MAX_WIDTH, scalePx } from "@/lib/layout";
 import { SEED } from "@/lib/constants";
 import type { Lead, PerformerCapabilities, Pilot, PortfolioCase, Proposal } from "@/lib/types";
 
@@ -48,6 +51,20 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "budget", label: "Бюджет ↓" },
   { key: "fresh", label: "Сначала новые" },
 ];
+
+/** Все активные задачи заказчиков: публикация, подбор, назначение, пилот. */
+const ACTIVE_LEAD_STATUSES: Lead["status"][] = ["published", "matching", "awarded", "in_pilot"];
+
+/**
+ * Единая центральная колонка кабинета: по ней выравниваются табы и контент всех
+ * вкладок (лента, отклики, проекты, портфолио). alignSelf центрирует по ширине —
+ * MUI Stack со spacing обнуляет margin у детей, поэтому mx:auto здесь не работает.
+ */
+const COLUMN_SX = {
+  width: "100%",
+  maxWidth: { xs: "100%", md: CONTENT_MAX_WIDTH },
+  alignSelf: "center",
+};
 
 const REVIEW_CADENCES = [
   { value: "weekly", label: "Еженедельные созвоны" },
@@ -82,6 +99,8 @@ function relevance(lead: Lead, caps: PerformerCapabilities): { score: number; re
   return { score: Math.min(score, 1), reasons };
 }
 
+const DEMO_CABINET_PROFILE_ID = "perf-01";
+
 export default function PerformerPage() {
   const tokens = useTokens();
   const theme = useTheme();
@@ -95,7 +114,7 @@ export default function PerformerPage() {
 
   // Шлюз отдаёт исполнителю только опубликованные заявки.
   const leadsTable = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/performer/leads", "performer"), demoLeads);
-  const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), demoPortfolioCases);
+  const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), portfolioFor(DEMO_CABINET_PROFILE_ID));
   // Проекты появляются, когда заказчик назначил исполнителя из подборки.
   const projectsTable = useRemote<Pilot>(() => apiGet<Pilot[]>("/api/v1/performer/projects", "performer"), demoProjects);
 
@@ -115,8 +134,8 @@ export default function PerformerPage() {
   }, [leadsTable.data]);
 
   const feed = React.useMemo(() => {
-    const open = leadsTable.data.filter((lead) => ["published", "matching"].includes(lead.status));
-    const filtered = open.filter((lead) => {
+    const active = leadsTable.data.filter((lead) => ACTIVE_LEAD_STATUSES.includes(lead.status));
+    const filtered = active.filter((lead) => {
       if (industry !== "all" && lead.industry !== industry) return false;
       if (!query.trim()) return true;
       const hay = `${lead.title} ${lead.industry} ${lead.pain}`.toLowerCase();
@@ -141,7 +160,7 @@ export default function PerformerPage() {
     setDialogLead(lead);
     setCoverLetter(
       `Здравствуйте! Задача «${lead.title}» близка к моему опыту: ${caps.technologies?.slice(0, 2).join(", ")}. ` +
-        `Предлагаю начать с пилота на реальных задачах и довести KPI «${lead.target_kpis[0]?.name ?? "целевой"}» до факта. Готов стартовать на этой неделе.`,
+        `Предлагаю начать с тестового запуска на реальных задачах и довести KPI «${lead.target_kpis[0]?.name ?? "целевой"}» до факта. Готов стартовать на этой неделе.`,
     );
     setCadence("weekly");
   };
@@ -185,7 +204,7 @@ export default function PerformerPage() {
 
   return (
     <Stack spacing={2.5}>
-      <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
+      <Box sx={{ ...COLUMN_SX, borderBottom: 1, borderColor: "divider" }}>
         <Tabs value={tab} onChange={(_e, v: number) => setTab(v)} variant={isSmall ? "scrollable" : "standard"} scrollButtons="auto">
           <Tab label={`Лента задач (${feed.length})`} />
           <Tab label={`Мои отклики (${proposals.length})`} />
@@ -196,16 +215,18 @@ export default function PerformerPage() {
 
       {/* Feed tab */}
       {tab === 0 && (
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={COLUMN_SX}>
+          {/* Поиск — отдельной строкой между заголовком ленты и отраслями. */}
+          <TextField
+            size="small"
+            placeholder="Поиск по задачам…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            fullWidth
+            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment> } }}
+          />
+
           <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ alignItems: { md: "center" } }}>
-            <TextField
-              size="small"
-              placeholder="Поиск по задачам…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              sx={{ maxWidth: { md: 340 }, flex: 1 }}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment> } }}
-            />
             <ToggleButtonGroup size="small" exclusive value={industry} onChange={(_e, value: string | null) => value && setIndustry(value)} sx={{ flexWrap: "wrap" }}>
               <ToggleButton value="all" sx={{ textTransform: "none", borderRadius: "10px !important", border: "1px solid", borderColor: "divider", px: 1.5 }}>
                 Все отрасли
@@ -216,7 +237,8 @@ export default function PerformerPage() {
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
-            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: 170 }}>
+            <Box sx={{ flex: 1 }} />
+            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: scalePx(170), alignSelf: { xs: "stretch", md: "auto" } }}>
               {SORTS.map((s) => (
                 <MenuItem key={s.key} value={s.key}>
                   {s.label}
@@ -234,46 +256,16 @@ export default function PerformerPage() {
           ) : (
             <Stack spacing={2}>
               {feed.map(({ lead, match }) => (
-                <Box key={lead.id} sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "2fr 1fr" }, alignItems: "stretch" }}>
-                  <LeadCard
-                    lead={lead}
-                    action={
-                      <Button size="small" variant="contained" startIcon={<SendRoundedIcon />} onClick={() => openProposalDialog(lead)}>
-                        Откликнуться
-                      </Button>
-                    }
-                  />
-                  <Card
-                    variant="outlined"
-                    sx={{ bgcolor: match.score >= 0.6 ? tonal(tokens.success, 0.08) : tokens.surface }}
-                  >
-                    <CardContent sx={{ p: 2.5 }}>
-                      <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 1 }}>
-                        <Tooltip title="Как посчитана релевантность (веса движка подбора)">
-                          <Chip
-                            label={`${Math.round(match.score * 100)}% fit`}
-                            sx={{
-                              fontWeight: 700,
-                              borderRadius: "10px",
-                              bgcolor: tonal(match.score >= 0.6 ? tokens.success : tokens.warning, 0.16),
-                              color: match.score >= 0.6 ? tokens.success : tokens.warning,
-                            }}
-                          />
-                        </Tooltip>
-                        <Typography variant="caption" color="text.secondary">
-                          рекомендация для вашего профиля
-                        </Typography>
-                      </Stack>
-                      <Stack spacing={0.5}>
-                        {match.reasons.slice(0, 3).map((reason) => (
-                          <Typography key={reason} variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                            • {reason}
-                          </Typography>
-                        ))}
-                      </Stack>
-                    </CardContent>
-                  </Card>
-                </Box>
+                <LeadCard
+                  key={lead.id}
+                  lead={lead}
+                  recommendation={match}
+                  action={
+                    <Button size="small" variant="contained" startIcon={<SendRoundedIcon />} onClick={() => openProposalDialog(lead)}>
+                      Откликнуться
+                    </Button>
+                  }
+                />
               ))}
             </Stack>
           )}
@@ -282,7 +274,7 @@ export default function PerformerPage() {
 
       {/* Proposals tab */}
       {tab === 1 && (
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={COLUMN_SX}>
           <SectionHeader title="Мои отклики" subtitle="Статусы обновляет заказчик после просмотра подборки" />
           {proposals.length === 0 ? (
             <Card variant="outlined">
@@ -303,7 +295,7 @@ export default function PerformerPage() {
                           {lead?.title ?? `Задача ${proposal.lead_id}`}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          отправлен {dateTime(proposal.created_at)} · компания: {proposal.team_composition.map((t) => t.full_name).join(", ")}
+                          отправлен <ClientTime value={proposal.created_at} /> · компания: {proposal.team_composition.map((t) => t.full_name).join(", ")}
                         </Typography>
                         {proposal.cover_letter && (
                           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
@@ -326,7 +318,7 @@ export default function PerformerPage() {
 
       {/* Projects tab: пилоты, где заказчик назначил исполнителем вас */}
       {tab === 2 && (
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={COLUMN_SX}>
           <SectionHeader
             title="Мои проекты"
             subtitle="Заявки, по которым заказчик назначил вас исполнителем: этапы, транши и эскроу"
@@ -340,7 +332,7 @@ export default function PerformerPage() {
               </CardContent>
             </Card>
           ) : (
-            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" } }}>
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr" }}>
               {projectsTable.data.map((pilot) => (
                 <ProjectCard key={pilot.id} pilot={pilot} />
               ))}
@@ -351,42 +343,15 @@ export default function PerformerPage() {
 
       {/* Portfolio tab */}
       {tab === 3 && (
-        <Stack spacing={2}>
-          <SectionHeader title="Портфолио" subtitle="Кейсы с подтверждёнными заказчиком KPI — они поднимают вас в подборке" />
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
+        <Stack spacing={2} sx={COLUMN_SX}>
+          <SectionHeader
+            title="Портфолио"
+            subtitle="Кейсы с подтверждёнными заказчиком KPI — они поднимают вас в подборке"
+            action={<VerifiedCasesChip count={portfolioTable.data.length} />}
+          />
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr" }}>
             {portfolioTable.data.map((item) => (
-              <Card key={item.id} variant="outlined">
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 1.25, flexWrap: "wrap", gap: 0.75 }}>
-                    <Chip size="small" icon={<VerifiedRoundedIcon />} label={item.industry} sx={{ bgcolor: tonal(tokens.info, 0.12), color: tokens.info, fontWeight: 600 }} />
-                    <Chip size="small" icon={<WorkspacePremiumRoundedIcon />} label="KPI подтверждены" sx={{ bgcolor: tonal(tokens.success, 0.13), color: tokens.success, fontWeight: 600 }} />
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" color="text.secondary">
-                      {relativeTime(item.confirmed_at ?? item.created_at)}
-                    </Typography>
-                  </Stack>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
-                    {item.task}
-                  </Typography>
-                  <Divider sx={{ mb: 1 }} />
-                  <Stack spacing={0.75}>
-                    {item.plan_kpis.map((kpi, idx) => {
-                      const actual = item.actual_kpis[idx] ?? kpi;
-                      return (
-                        <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                          <Typography variant="caption" sx={{ flex: 1, color: "text.secondary" }}>
-                            {kpi.name}
-                          </Typography>
-                          <Typography variant="caption">план {formatKpiValue(kpi.target, kpi.unit)}</Typography>
-                          <Typography variant="caption" sx={{ fontWeight: 700, color: tokens.success }}>
-                            факт {formatKpiValue(actual.target, actual.unit)}
-                          </Typography>
-                        </Stack>
-                      );
-                    })}
-                  </Stack>
-                </CardContent>
-              </Card>
+              <PortfolioCaseDetails key={item.id} item={item} />
             ))}
           </Box>
         </Stack>
@@ -416,7 +381,7 @@ export default function PerformerPage() {
                 helperText="Расскажите, как именно решите задачу и какой первый шаг предложите"
               />
 
-              <TextField select label="Формат ревью" value={cadence} onChange={(e) => setCadence(e.target.value)} helperText="Как часто сверяться с заказчиком в пилоте">
+              <TextField select label="Формат ревью" value={cadence} onChange={(e) => setCadence(e.target.value)} helperText="Как часто сверяться с заказчиком о внедрении">
                 {REVIEW_CADENCES.map((c) => (
                   <MenuItem key={c.value} value={c.value}>
                     {c.label}
@@ -496,7 +461,7 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
           {pilot.industry && <Chip size="small" variant="outlined" label={pilot.industry} sx={{ borderRadius: "10px" }} />}
           <Box sx={{ flex: 1 }} />
           <Typography variant="caption" color="text.secondary">
-            назначен {relativeTime(pilot.created_at)}
+            назначен <ClientTime value={pilot.created_at} mode="relative" />
           </Typography>
         </Stack>
 
@@ -522,12 +487,12 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
               <Stack key={milestone.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Box
                   sx={{
-                    width: 24,
-                    height: 24,
+                    width: scalePx(24),
+                    height: scalePx(24),
                     borderRadius: "50%",
                     display: "grid",
                     placeItems: "center",
-                    fontSize: 12,
+                    fontSize: scalePx(12),
                     fontWeight: 700,
                     flexShrink: 0,
                     bgcolor: isReleased ? tonal(tokens.success, 0.18) : tokens.surfaceContainerHigh,
@@ -548,7 +513,7 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
           })}
           {milestones.length === 0 && (
             <Typography variant="body2" color="text.secondary">
-              Дорожная карта ещё формируется — этапы появятся после старта пилота.
+              Дорожная карта ещё формируется — этапы появятся после старта проекта.
             </Typography>
           )}
         </Stack>

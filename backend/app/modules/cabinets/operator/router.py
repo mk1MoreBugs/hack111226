@@ -36,7 +36,11 @@ async def list_leads(service: DiagnosticService = Depends(get_diagnostic_service
 
 @router.get("/pilots", response_model=list[PilotRead])
 async def list_pilots(service: PilotsEscrowService = Depends(get_pilots_escrow_service)):
-    return await service.list_active_pilots()
+    """Все внедрения площадки: споры и аудит ведутся и по завершённым сделкам.
+
+    Метрику «активные внедрения» кабинет считает сам, отбрасывая завершённые статусы.
+    """
+    return await service.list_pilots()
 
 
 @router.get("/disputes", response_model=list[DisputeRead])

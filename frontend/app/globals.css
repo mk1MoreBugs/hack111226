@@ -1,7 +1,12 @@
 /* Base styles are owned by the MUI theme (CssBaseline in components/AppProviders.tsx).
    Only document-level tweaks live here. */
 
+/* Крупнее текст на четверть: всё, что задано в rem (включая pxToRem-размеры внутри MUI),
+   растёт от корневого кегля. Пиксельные размеры из lib/theme.ts масштабируются через
+   scalePx() из lib/layout.ts — вместе эти два механизма дают ровно +25% без «съехавшей» вёрстки.
+   Проценты, а не 20px, сохраняют пользовательскую настройку размера шрифта в браузере. */
 html {
+  font-size: 125%;
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
 }

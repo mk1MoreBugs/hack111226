@@ -28,6 +28,10 @@ services:
       context: ./frontend
       # target намеренно не указан: последняя стадия Dockerfile — runner (standalone).
       target: runner
+      # NEXT_PUBLIC_* вшивается в клиентский бандл ТОЛЬКО на этапе build:
+      # передавать его в `environment` бесполезно (браузер уже получил готовый JS).
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
     command: ["node", "server.js"]
     ports:
       - "8080:3000"
@@ -36,8 +40,6 @@ services:
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       NEXT_TELEMETRY_DISABLED: "1"
-      # NEXT_PUBLIC_API_BASE_URL уже вшит в бандл на этапе build, см. frontend/Dockerfile.
-      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
     restart: unless-stopped
 
   api:
@@ -47,8 +49,14 @@ services:
     environment:
       APP_ENV: prod
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/app}
+      # Браузер обращается к API с публичного адреса фронта, поэтому origin
+      # нужно перечислить явно (JSON-массив), иначе CORS заблокирует запросы.
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080"]}
     ports:
       - "8000:8000"
+    volumes:
+      # `python -m app.seed` читает supabase/contractors_v2.json (демо-данные).
+      - ./supabase:/app/supabase:ro
     depends_on:
       db:
         condition: service_healthy

@@ -14,18 +14,30 @@ export const compactMoney = (value: number | string | null | undefined): string 
   return `${n} ₽`;
 };
 
+/**
+ * Даты форматируем в московской таймзоне: иначе SSR (UTC) и браузер (локальное
+ * время) дают разный текст, и React падает с ошибкой гидрации.
+ */
+const DEMO_TIME_ZONE = "Europe/Moscow";
+
 export const shortDate = (value: string | null | undefined): string => {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "short", timeZone: DEMO_TIME_ZONE });
 };
 
 export const dateTime = (value: string | null | undefined): string => {
   if (!value) return "—";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: DEMO_TIME_ZONE,
+  });
 };
 
 export const relativeTime = (value: string | null | undefined): string => {
@@ -39,6 +51,16 @@ export const relativeTime = (value: string | null | undefined): string => {
   const days = Math.round(hours / 24);
   if (days < 31) return `${days} дн назад`;
   return shortDate(value);
+};
+
+/** Русская форма числительного: 1 день / 3 дня / 5 дней. */
+export const plural = (count: number, one: string, few: string, many: string): string => {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs > 10 && abs < 20) return many;
+  if (last > 1 && last < 5) return few;
+  if (last === 1) return one;
+  return many;
 };
 
 export const percent = (value: number | string | null | undefined, digits = 0): string =>
@@ -62,21 +84,23 @@ interface StatusMeta {
 export const LEAD_STATUS: Record<LeadStatus, StatusMeta> = {
   draft: { label: "Черновик", tone: "neutral" },
   published: { label: "Опубликован", tone: "info" },
-  matching: { label: "Подбор", tone: "primary" },
+  // Подбор — внутренняя стадия опубликованной заявки, в потоке статусов она не показывается.
+  matching: { label: "Опубликован", tone: "info" },
+  // Заявка `awarded` в потоке — «Исполнитель выбран»: пилот уже назначен, внедрение ещё не запущено.
   awarded: { label: "Исполнитель выбран", tone: "primary" },
-  in_pilot: { label: "В пилоте", tone: "warning" },
-  closed: { label: "Завершён", tone: "success" },
-  cancelled: { label: "Отменён", tone: "error" },
+  in_pilot: { label: "В работе", tone: "warning" },
+  closed: { label: "Завершено", tone: "success" },
+  cancelled: { label: "Отменено", tone: "error" },
 };
 
 export const PILOT_STATUS: Record<PilotStatus, StatusMeta> = {
   roadmap_pending: { label: "Дорожная карта", tone: "neutral" },
-  sandbox_ready: { label: "Готов к пилоту", tone: "info" },
-  in_pilot: { label: "Пилот идёт", tone: "warning" },
+  sandbox_ready: { label: "Готово к внедрению", tone: "info" },
+  in_pilot: { label: "В работе", tone: "warning" },
   kpi_review: { label: "Приёмка KPI", tone: "primary" },
-  completed: { label: "Завершён", tone: "success" },
+  completed: { label: "Завершено", tone: "success" },
   disputed: { label: "Спор", tone: "error" },
-  cancelled: { label: "Отменён", tone: "error" },
+  cancelled: { label: "Отменено", tone: "error" },
 };
 
 export const MILESTONE_STATUS: Record<MilestoneStatus, StatusMeta> = {
@@ -99,6 +123,7 @@ export const PROPOSAL_STATUS: Record<ProposalStatus, StatusMeta> = {
 export const DISPUTE_STATUS: Record<string, StatusMeta> = {
   opened: { label: "Открыт", tone: "error" },
   reviewing: { label: "На рассмотрении", tone: "warning" },
+  resolved: { label: "Закрыт", tone: "success" },
   resolved_release: { label: "Выплачено", tone: "success" },
   resolved_refund: { label: "Возврат", tone: "success" },
   resolved_partial: { label: "Частично", tone: "success" },
@@ -109,9 +134,15 @@ export const FUNNEL_STAGE_LABELS: Record<string, string> = {
   lead_published: "Заявка опубликована",
   matching_generated: "Подбор сформирован",
   proposal_submitted: "Отклик",
-  pilot_created: "Пилот создан",
+  performer_selected: "Исполнитель выбран",
+  pilot_created: "Внедрение создано",
+  sandbox_run_finished: "Песочница",
+  escrow_held: "Бюджет зарезервирован",
+  escrow_released: "Транш выплачен",
   kpi_confirmed: "KPI подтверждены",
+  case_confirmed: "Кейс подтверждён",
   dispute_opened: "Спор",
+  dispute_resolved: "Спор решён",
 };
 
 export function statusMeta(map: Record<string, StatusMeta>, key: string): StatusMeta {

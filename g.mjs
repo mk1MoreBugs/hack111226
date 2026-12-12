@@ -1,0 +1,20 @@
+const list = await (await fetch("http://127.0.0.1:9222/json/list")).json();
+const page = list.find(t => t.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+let id = 0; const pending = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
+await new Promise(r => ws.onopen = r);
+const send = (m, p={}) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({id:i, method:m, params:p})); });
+const ev = async (e) => (await send("Runtime.evaluate", { expression: e, returnByValue: true })).result?.result?.value;
+await send("Page.enable");
+await send("Page.navigate", { url: "http://localhost:8080/performer" });
+await new Promise(r => setTimeout(r, 9000));
+console.log(JSON.stringify(await ev(`(() => {
+  const paper = document.querySelector(".MuiDrawer-paper").getBoundingClientRect();
+  const list = document.querySelector(".MuiList-root");
+  const items = [...document.querySelectorAll(".MuiListItemButton-root")].map(b => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), br: getComputedStyle(b).borderRadius }; });
+  const gaps = items.slice(1).map((it, i) => Math.round(it.y - (items[i].y + items[i].h)));
+  const selected = document.querySelector(".Mui-selected").getBoundingClientRect();
+  return { paper: { w: Math.round(paper.width), h: Math.round(paper.height) }, listPad: getComputedStyle(list).padding, items, gapsBetweenItems: gaps, emptyBelow: Math.round(paper.bottom - (items.at(-1).y + items.at(-1).h)), selected: { x: Math.round(selected.x), w: Math.round(selected.width) } };
+})()`)));
+ws.close();

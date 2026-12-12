@@ -4,11 +4,16 @@ import * as React from "react";
 import { Box, Button, Card, CardContent, Chip, Divider, Rating, Stack, Tooltip, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
-import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
-import { initials, money, percent, relativeTime, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
+import { ClientTime } from "@/components/ClientTime";
+import { initials, money, percent, plural, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
 import { tonal, useTokens, type BrandTokens } from "@/lib/theme";
-import type { Lead, PerformerProfile } from "@/lib/types";
+import { scalePx } from "@/lib/layout";
+import { PortfolioCaseSummary, VerifiedCasesChip } from "@/components/portfolio";
+import type { Lead, LeadStatus, PerformerProfile, PortfolioCase } from "@/lib/types";
+
+/** Сколько кейсов показываем прямо в карточке: остальные живут в профиле. */
+const PORTFOLIO_PREVIEW_SIZE = 2;
 
 /**
  * Chip tones resolve against the active theme instead of hardcoded hex values —
@@ -50,7 +55,13 @@ export function LeadStatusChip({ status }: { status: string }) {
 
 export function SectionHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
   return (
-    <Stack direction="row" spacing={2} sx={{alignItems: "center",  mb: 2 }}>
+    <Stack
+      // На телефоне крупный заголовок и кнопки-фильтры делят 360px: экшен встаёт под текст,
+      // а не выдавливает заголовок в нулевую ширину. С sm — снова одна строка.
+      direction={{ xs: "column", sm: "row" }}
+      spacing={2}
+      sx={{ alignItems: { xs: "flex-start", sm: "center" }, mb: 2 }}
+    >
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
           {title}
@@ -66,6 +77,11 @@ export function SectionHeader({ title, subtitle, action }: { title: string; subt
   );
 }
 
+interface LeadRecommendation {
+  score: number;
+  reasons: string[];
+}
+
 interface LeadCardProps {
   lead: Lead;
   /** Optional trailing action (publish, respond…). */
@@ -74,9 +90,16 @@ interface LeadCardProps {
   selected?: boolean;
   /** Имя организации исполнителя, если по заявке уже создан пилот. */
   assignedTo?: string | null;
+  /** Рекомендация движка подбора: показывается внутри карточки, а не отдельным блоком. */
+  recommendation?: LeadRecommendation;
+  /**
+   * Стадия потока для чипа статуса: заказчику показываем «В работе»/«Завершено»
+   * по прогрессу внедрения, а не сырой статус заявки. По умолчанию — статус заявки.
+   */
+  status?: LeadStatus;
 }
 
-export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadCardProps) {
+export function LeadCard({ lead, action, onSelect, selected, assignedTo, recommendation, status }: LeadCardProps) {
   const tokens = useTokens();
   return (
     <Card
@@ -95,11 +118,11 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadC
     >
       <CardContent sx={{ flex: 1, p: 2.5, "&:last-child": { pb: 2.5 } }}>
         <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 1.5, flexWrap: "wrap", gap: 0.75 }}>
-          <LeadStatusChip status={lead.status} />
+          <LeadStatusChip status={status ?? lead.status} />
           <Chip size="small" variant="outlined" label={lead.industry} sx={{ borderRadius: "10px" }} />
           <Box sx={{ flex: 1 }} />
           <Typography variant="caption" color="text.secondary">
-            {relativeTime(lead.created_at)}
+            <ClientTime value={lead.created_at} mode="relative" />
           </Typography>
         </Stack>
 
@@ -134,11 +157,49 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadC
           ))}
         </Stack>
 
+        {recommendation && (
+          <Box
+            sx={{
+              mb: 1.5,
+              p: 2,
+              // Рамка облегает содержимое (+ padding), а не растягивается на всю карточку.
+              width: "fit-content",
+              maxWidth: "100%",
+              borderRadius: 3,
+              bgcolor: tonal(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.08),
+              border: `1px solid ${alpha(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.22)}`,
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
+              <Chip
+                size="small"
+                label={`${Math.round(recommendation.score * 100)}% fit`}
+                sx={{
+                  fontWeight: 700,
+                  borderRadius: "10px",
+                  bgcolor: tonal(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.16),
+                  color: recommendation.score >= 0.6 ? tokens.success : tokens.warning,
+                }}
+              />
+              <Typography variant="caption" color="text.secondary">
+                рекомендация для вашего профиля
+              </Typography>
+            </Stack>
+            <Stack spacing={0.5}>
+              {recommendation.reasons.slice(0, 3).map((reason) => (
+                <Typography key={reason} variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  • {reason}
+                </Typography>
+              ))}
+            </Stack>
+          </Box>
+        )}
+
         <Divider sx={{ mb: 1.5 }} />
         <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
           <Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }}>
-              Бюджет пилота
+              Бюджет внедрения
             </Typography>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: tokens.primary }}>
               {money(lead.budget)}
@@ -153,6 +214,8 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadC
 
 interface PerformerCardProps {
   performer: PerformerProfile;
+  /** Портфолио исполнителя; длина списка задаёт число на зелёной плашке. */
+  cases?: PortfolioCase[];
   /** Relevance score 0..1 shown as a match badge when provided. */
   matchScore?: number;
   matchHint?: string;
@@ -162,10 +225,12 @@ interface PerformerCardProps {
   onOpen?: () => void;
 }
 
-export function PerformerCard({ performer, matchScore, matchHint, onPrimary, primaryLabel = "Профиль", onOpen }: PerformerCardProps) {
+export function PerformerCard({ performer, cases = [], matchScore, matchHint, onPrimary, primaryLabel = "Профиль", onOpen }: PerformerCardProps) {
   const tokens = useTokens();
   const caps = performer.capabilities;
   const name = performer.display_name ?? "Исполнитель";
+  const previewCases = cases.slice(0, PORTFOLIO_PREVIEW_SIZE);
+  const restCases = cases.length - previewCases.length;
   return (
     <Card
       variant="outlined"
@@ -183,23 +248,25 @@ export function PerformerCard({ performer, matchScore, matchHint, onPrimary, pri
         <Stack direction="row" spacing={1.5} sx={{alignItems: "flex-start",  mb: 1.5 }}>
           <Box
             sx={{
-              width: 44,
-              height: 44,
-              borderRadius: "14px",
+              width: scalePx(44),
+              height: scalePx(44),
+              borderRadius: "18px",
               flexShrink: 0,
               display: "grid",
               placeItems: "center",
               bgcolor: performer.verified ? tonal(tokens.primary, 0.14) : tokens.surfaceContainerHigh,
               color: performer.verified ? tokens.primary : "text.secondary",
               fontWeight: 700,
-              fontSize: 15,
+              fontSize: scalePx(15),
             }}
           >
             {initials(name)}
           </Box>
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-              <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+              {/* Имя переносится на вторую строку: при кегле x1.25 длинные юрлица
+                  не влезают в одну строку и обрезались бы многоточием. */}
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25, minWidth: 0 }}>
                 {name}
               </Typography>
               {performer.verified && (
@@ -245,13 +312,29 @@ export function PerformerCard({ performer, matchScore, matchHint, onPrimary, pri
           {(caps.industries ?? []).slice(0, 3).map((industry) => (
             <Chip key={industry} size="small" variant="outlined" label={industry} sx={{ borderRadius: "10px" }} />
           ))}
-          {(caps.verified_cases ?? 0) > 0 && (
-            <Chip size="small" icon={<WorkHistoryRoundedIcon />} label={`${caps.verified_cases} кейса`} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
-          )}
+          <VerifiedCasesChip count={cases.length} />
           {caps.delivery_modes?.includes("mentor_mentee") && (
             <Chip size="small" icon={<PersonRoundedIcon />} label="Наставник + Стажёр" sx={{ bgcolor: tokens.surfaceContainerHigh }} />
           )}
         </Stack>
+
+        {previewCases.length > 0 && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+              Портфолио
+            </Typography>
+            <Stack spacing={1}>
+              {previewCases.map((item) => (
+                <PortfolioCaseSummary key={item.id} item={item} />
+              ))}
+            </Stack>
+            {restCases > 0 && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                Ещё {restCases} {plural(restCases, "кейс", "кейса", "кейсов")} — в профиле
+              </Typography>
+            )}
+          </Box>
+        )}
 
         <Divider sx={{ mb: 1.5 }} />
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>

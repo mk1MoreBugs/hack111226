@@ -1,4 +1,5 @@
 import { createTheme, alpha, useTheme, type Theme, type PaletteMode } from "@mui/material/styles";
+import { scalePx } from "./layout";
 
 /**
  * Material Design 3 inspired design tokens.
@@ -111,19 +112,21 @@ export function createAppTheme(mode: PaletteMode): Theme {
     shape: { borderRadius: 16 },
     typography: {
       fontFamily,
-      h1: { fontSize: 34, fontWeight: 700, lineHeight: 1.25, letterSpacing: "-0.02em" },
-      h2: { fontSize: 28, fontWeight: 700, lineHeight: 1.3, letterSpacing: "-0.01em" },
-      h3: { fontSize: 23, fontWeight: 650, lineHeight: 1.35 },
-      h4: { fontSize: 20, fontWeight: 650, lineHeight: 1.4 },
-      h5: { fontSize: 18, fontWeight: 600, lineHeight: 1.45 },
-      h6: { fontSize: 15.5, fontWeight: 600, lineHeight: 1.5 },
-      subtitle1: { fontSize: 16.5, fontWeight: 500 },
-      subtitle2: { fontSize: 15, fontWeight: 600, letterSpacing: "0.01em" },
-      body1: { fontSize: 15.5, lineHeight: 1.62 },
-      body2: { fontSize: 14.5, lineHeight: 1.62 },
-      caption: { fontSize: 13.5, lineHeight: 1.5 },
-      button: { textTransform: "none", fontWeight: 600, fontSize: 15 },
-      overline: { textTransform: "none", fontWeight: 600, fontSize: 12.5, letterSpacing: "0.06em" },
+      // Размеры кегля заданы в px, поэтому умножаем их на FONT_SCALE явно.
+      // Межстрочные интервалы — множители, поэтому растут вместе с кеглем сами.
+      h1: { fontSize: scalePx(34), fontWeight: 700, lineHeight: 1.25, letterSpacing: "-0.02em" },
+      h2: { fontSize: scalePx(28), fontWeight: 700, lineHeight: 1.3, letterSpacing: "-0.01em" },
+      h3: { fontSize: scalePx(23), fontWeight: 650, lineHeight: 1.35 },
+      h4: { fontSize: scalePx(20), fontWeight: 650, lineHeight: 1.4 },
+      h5: { fontSize: scalePx(18), fontWeight: 600, lineHeight: 1.45 },
+      h6: { fontSize: scalePx(15.5), fontWeight: 600, lineHeight: 1.5 },
+      subtitle1: { fontSize: scalePx(16.5), fontWeight: 500 },
+      subtitle2: { fontSize: scalePx(15), fontWeight: 600, letterSpacing: "0.01em" },
+      body1: { fontSize: scalePx(15.5), lineHeight: 1.62 },
+      body2: { fontSize: scalePx(14.5), lineHeight: 1.62 },
+      caption: { fontSize: scalePx(13.5), lineHeight: 1.5 },
+      button: { textTransform: "none", fontWeight: 600, fontSize: scalePx(15) },
+      overline: { textTransform: "none", fontWeight: 600, fontSize: scalePx(12.5), letterSpacing: "0.06em" },
     },
     spacing: 8,
     components: {
@@ -156,9 +159,8 @@ export function createAppTheme(mode: PaletteMode): Theme {
         },
       },
       MuiCardHeader: {
-        styleOverrides: { root: { padding: "16px 20px 8px" }, title: { fontSize: 17, fontWeight: 650 } },
+        styleOverrides: { root: { padding: "16px 20px 8px" }, title: { fontSize: scalePx(17), fontWeight: 650 } },
       },
-      MuiCardContent: { styleOverrides: { root: { padding: 20, "&:last-child": { paddingBottom: 20 } } } },
       MuiCardActions: { styleOverrides: { root: { padding: "8px 16px 16px", gap: 8 } } },
       MuiButton: {
         defaultProps: { disableElevation: true },
@@ -166,11 +168,11 @@ export function createAppTheme(mode: PaletteMode): Theme {
           root: {
             borderRadius: 999,
             paddingHorizontal: 18,
-            minHeight: 40,
+            minHeight: scalePx(40),
             // MUI's default disabled label (26% alpha) is barely legible; keep it muted but readable.
             "&.Mui-disabled": { color: alpha(t.textPrimary, 0.45) },
           },
-          sizeSmall: { minHeight: 32, paddingHorizontal: 14 },
+          sizeSmall: { minHeight: scalePx(32), paddingHorizontal: 14 },
           outlined: { borderColor: alpha(t.primary, mode === "light" ? 0.7 : 0.5), "&:hover": { borderColor: t.primary } },
           text: { fontWeight: 600 },
         },
@@ -178,8 +180,8 @@ export function createAppTheme(mode: PaletteMode): Theme {
       MuiIconButton: { styleOverrides: { root: { borderRadius: 999 } } },
       MuiChip: {
         styleOverrides: {
-          root: { borderRadius: 10, fontWeight: 600, fontSize: 13.5, height: 30 },
-          sizeSmall: { height: 26, fontSize: 12.5 },
+          root: { borderRadius: 10, fontWeight: 600, fontSize: scalePx(13.5), height: scalePx(30) },
+          sizeSmall: { height: scalePx(26), fontSize: scalePx(12.5) },
           outlined: { borderWidth: 1 },
         },
       },
@@ -188,7 +190,7 @@ export function createAppTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: {
             "& .MuiOutlinedInput-root": { borderRadius: 14, backgroundColor: alpha(t.surface, 0.6) },
-            "& .MuiInputBase-input": { fontSize: 15 },
+            "& .MuiInputBase-input": { fontSize: scalePx(15) },
           },
         },
       },
@@ -197,7 +199,7 @@ export function createAppTheme(mode: PaletteMode): Theme {
           notchedOutline: { borderColor: alpha(t.textSecondary, mode === "light" ? 0.65 : 0.55) },
         },
       },
-      MuiMenuItem: { styleOverrides: { root: { fontSize: 15 } } },
+      MuiMenuItem: { styleOverrides: { root: { fontSize: scalePx(15) } } },
       MuiDialog: {
         styleOverrides: {
           paper: { borderRadius: 24 },
@@ -209,23 +211,44 @@ export function createAppTheme(mode: PaletteMode): Theme {
       MuiToolbar: { defaultProps: { variant: "regular" } },
       MuiTabs: {
         styleOverrides: {
-          root: { minHeight: 44, borderBottom: `1px solid ${t.outlineVariant}` },
+          root: { minHeight: 0, borderBottom: `1px solid ${t.outlineVariant}` },
           indicator: { height: 3, borderRadius: 3 },
         },
       },
       MuiTab: {
-        styleOverrides: { root: { textTransform: "none", fontWeight: 600, fontSize: 15, minHeight: 46 } },
+        // Табы живут на кегле кнопки, поэтому им тоже нужен запас по высоте и ширине,
+        // иначе подписи «Лента задач (12)» упираются в соседние вкладки.
+        styleOverrides: { root: { minHeight: scalePx(48), minWidth: scalePx(90), padding: "12px 20px" } },
       },
+
       MuiTableCell: {
-        styleOverrides: { root: { borderBottom: `1px solid ${t.outlineVariant}`, fontSize: 14.5 } },
+        styleOverrides: { root: { borderBottom: `1px solid ${t.outlineVariant}`, fontSize: scalePx(14.5) } },
       },
       MuiListItemButton: { styleOverrides: { root: { borderRadius: 12 } } },
       MuiAlert: { styleOverrides: { root: { borderRadius: 14 } } },
       MuiSkeleton: { styleOverrides: { root: { borderRadius: 12 } } },
-      MuiLinearProgress: { styleOverrides: { root: { borderRadius: 999, height: 8, backgroundColor: alpha(t.primary, 0.14) } } },
-      MuiTooltip: { styleOverrides: { tooltip: { borderRadius: 8, fontSize: 13.5 } } },
+      MuiLinearProgress: { styleOverrides: { root: { borderRadius: 999, height: scalePx(8), backgroundColor: alpha(t.primary, 0.14) } } },
+      MuiTooltip: { styleOverrides: { tooltip: { borderRadius: 8, fontSize: scalePx(13.5) } } },
       MuiBottomNavigation: {
-        styleOverrides: { root: { borderTop: `1px solid ${t.outlineVariant}`, backgroundColor: t.surface } },
+        styleOverrides: {
+          root: { height: scalePx(56), borderTop: `1px solid ${t.outlineVariant}`, backgroundColor: t.surface },
+        },
+      },
+      MuiBottomNavigationAction: {
+        styleOverrides: {
+          root: { minWidth: 0, padding: "6px 4px" },
+          // На телефоне четыре подписи делят ~90px ширины: кегль здесь растёт мягче
+          // (13px вместо 15px), а длинные слова аккуратно обрезаются, а не вылезают.
+          label: {
+            fontSize: 13,
+            lineHeight: 1.3,
+            maxWidth: "100%",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            "&.Mui-selected": { fontSize: 13 },
+          },
+        },
       },
     },
   });
