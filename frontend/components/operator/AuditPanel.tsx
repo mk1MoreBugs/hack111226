@@ -29,6 +29,7 @@ import { SectionHeader } from "@/components/market";
 import { ClientTime } from "@/components/ClientTime";
 import { FUNNEL_STAGE_LABELS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import type { FunnelEvent } from "@/lib/types";
 import type { ActorNameResolver } from "@/components/operator/operatorData";
 
@@ -161,7 +162,7 @@ export function AuditPanel({ events, total, loading, actorName }: AuditPanelProp
                     />
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: 240 }}>
+                    <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: scalePx(240) }}>
                       {event.aggregate_type} · {event.aggregate_id.slice(0, 8)}…
                     </Typography>
                   </TableCell>
@@ -230,7 +231,7 @@ function EventDetailsDialog({
                 borderRadius: 3,
                 bgcolor: tonal(tokens.textPrimary, 0.06),
                 border: `1px solid ${tokens.outlineVariant}`,
-                fontSize: 12.5,
+                fontSize: scalePx(12.5),
                 lineHeight: 1.5,
                 overflowX: "auto",
                 whiteSpace: "pre-wrap",
@@ -249,7 +250,7 @@ function EventDetailsDialog({
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Stack direction={{ xs: "column", sm: "row" }} spacing={{ xs: 0.25, sm: 1.5 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ minWidth: 104 }}>
+      <Typography variant="caption" color="text.secondary" sx={{ minWidth: scalePx(104) }}>
         {label}
       </Typography>
       <Typography variant="body2" sx={{ wordBreak: "break-word" }}>

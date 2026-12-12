@@ -2,6 +2,7 @@
 
 import { Box, Card, CardContent, Stack, Typography } from "@mui/material";
 import { tonal } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 
 /** Компактная метрика вкладки «Внедрения»: бюджет, выплаты по KPI, закрытые транши. */
 export function BudgetStatCard({
@@ -21,9 +22,9 @@ export function BudgetStatCard({
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           <Box
             sx={{
-              width: 40,
-              height: 40,
-              borderRadius: "13px",
+              width: scalePx(40),
+              height: scalePx(40),
+              borderRadius: "16px",
               display: "grid",
               placeItems: "center",
               bgcolor: tonal(tone, 0.14),

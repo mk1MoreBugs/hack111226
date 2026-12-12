@@ -24,6 +24,7 @@ import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio"
 import { ClientTime } from "@/components/ClientTime";
 import { initials, money } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 
 const DELIVERY_MODE_LABELS: Record<string, string> = {
   company: "Компания",
@@ -73,15 +74,15 @@ export default function PerformerProfilePage() {
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2.5} sx={{ alignItems: { sm: "flex-start" } }}>
             <Box
               sx={{
-                width: 72,
-                height: 72,
-                borderRadius: "20px",
+                width: scalePx(72),
+                height: scalePx(72),
+                borderRadius: "24px",
                 display: "grid",
                 placeItems: "center",
                 bgcolor: performer.verified ? tonal(tokens.primary, 0.14) : tokens.surfaceContainerHigh,
                 color: performer.verified ? tokens.primary : "text.secondary",
                 fontWeight: 800,
-                fontSize: 24,
+                fontSize: scalePx(24),
                 flexShrink: 0,
               }}
             >
@@ -231,8 +232,8 @@ function ProfileStat({ label, value }: { label: string; value: string }) {
         borderRadius: "14px",
         bgcolor: tokens.surfaceContainer,
         border: `1px solid ${alpha(tokens.outlineVariant, 0.6)}`,
-        minWidth: 150,
-        flex: "1 1 150px",
+        minWidth: scalePx(150),
+        flex: `1 1 ${scalePx(150)}px`,
       }}
     >
       <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>

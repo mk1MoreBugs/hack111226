@@ -45,6 +45,7 @@ import {
   WEIGHTS_PROFILES,
 } from "@/lib/matching";
 import { tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import type { Lead, Matching, MatchingCandidate, Pilot, RejectedCandidate, WeightsProfile } from "@/lib/types";
 
 const BAND_META: Record<string, { label: string; tone: ChipTone }> = {
@@ -511,7 +512,7 @@ function CandidateCard({
                   onClick={() => setDetailsOpen((open) => !open)}
                   endIcon={detailsOpen ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
                   aria-expanded={detailsOpen}
-                  sx={{ px: 0, minHeight: 32 }}
+                  sx={{ px: 0, minHeight: scalePx(32) }}
                 >
                   Почему такая оценка
                 </Button>

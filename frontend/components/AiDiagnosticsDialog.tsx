@@ -39,6 +39,7 @@ import {
 import { FIRST_QUESTION_BY_ROLE, roleFromPathname, type DemoRole } from "@/lib/diagnosticsRoles";
 import type { LeadStatus } from "@/lib/types";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 
 type Phase = "chat" | "analyzing" | "result";
 
@@ -193,9 +194,9 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", p: 2, pb: 1.5 }}>
             <Box
               sx={{
-                width: 42,
-                height: 42,
-                borderRadius: "14px",
+                width: scalePx(42),
+                height: scalePx(42),
+                borderRadius: "18px",
                 display: "grid",
                 placeItems: "center",
                 background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,

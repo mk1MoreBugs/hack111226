@@ -33,9 +33,10 @@ import SupportAgentRoundedIcon from "@mui/icons-material/SupportAgentRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import { useColorMode } from "./ColorModeContext";
 import { contrastOn, useTokens } from "@/lib/theme";
-import { DRAWER_WIDTH } from "@/lib/layout";
+import { DRAWER_WIDTH, scalePx } from "@/lib/layout";
 
-const TOOLBAR_MIN_HEIGHT = { xs: 60, sm: 68 };
+// Высота шапки растёт вместе с кеглем: две строки (заголовок + подсказка) не должны её распирать.
+const TOOLBAR_MIN_HEIGHT = { xs: scalePx(60), sm: scalePx(68) };
 
 interface NavItem {
   href: string;
@@ -67,7 +68,9 @@ export default function AppShell({ children }: AppShellProps) {
   const tokens = useTokens();
   const pathname = usePathname();
   const router = useRouter();
-  const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
+  // Рельс вырос вместе с кеглем (366px), поэтому на планшете он съедал бы половину
+  // экрана: постоянное меню включаем только с lg, а на sm/md остаётся гамбургер.
+  const isDesktop = useMediaQuery(theme.breakpoints.up("lg"));
   const isCompact = useMediaQuery(theme.breakpoints.down("sm"));
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const { mode, toggleMode } = useColorMode();
@@ -102,7 +105,7 @@ export default function AppShell({ children }: AppShellProps) {
             edge="start"
             onClick={() => setDrawerOpen(true)}
             aria-label="Открыть боковое меню"
-            sx={{ display: { xs: "none", sm: "inline-flex", md: "none" } }}
+            sx={{ display: { xs: "none", sm: "inline-flex", lg: "none" } }}
           >
             <MenuRoundedIcon />
           </IconButton>
@@ -152,18 +155,23 @@ export default function AppShell({ children }: AppShellProps) {
 
       <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
         <Toolbar sx={{ minHeight: TOOLBAR_MIN_HEIGHT }} />
-        <Box sx={{ px: { xs: 1.5, sm: 3, md: 4 }, py: { xs: 2, sm: 3 }, pb: { xs: 11, sm: 3 }, maxWidth: 1440, width: "100%", mx: "auto" }}>
+        {/* pb на телефоне — запас под нижнюю навигацию, которая тоже подросла. */}
+        <Box sx={{ px: { xs: 1.5, sm: 3, md: 4 }, py: { xs: 2, sm: 3 }, pb: { xs: 13, sm: 3 }, maxWidth: 1440, width: "100%", mx: "auto" }}>
           {children}
         </Box>
       </Box>
 
       <Drawer anchor="left" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
-        <Box sx={{ width: DRAWER_WIDTH, height: "100%", display: "flex", flexDirection: "column", pt: 2, pb: 1 }} role="presentation">
+        <Box
+          sx={{ width: `min(${DRAWER_WIDTH}px, 88vw)`, height: "100%", display: "flex", flexDirection: "column", pt: 2, pb: 1 }}
+          role="presentation"
+        >
           <Box sx={{ px: 2, mb: 1.5 }}>
             <Brand />
           </Box>
           <Divider sx={{ mb: 1 }} />
-          <NavList activeHref={activeHref} onNavigate={navigate} />
+          {/* В выдвижном меню на телефоне ширина меньше рельса, поэтому подсказки переносятся. */}
+          <NavList activeHref={activeHref} onNavigate={navigate} wrapHints />
         </Box>
       </Drawer>
 
@@ -196,9 +204,9 @@ function Brand() {
     >
       <Box
         sx={{
-          width: 38,
-          height: 38,
-          borderRadius: "13px",
+          width: scalePx(38),
+          height: scalePx(38),
+          borderRadius: "16px",
           display: "grid",
           placeItems: "center",
           background: `linear-gradient(135deg, ${tokens.primary}, ${tokens.secondary})`,
@@ -207,7 +215,7 @@ function Brand() {
           flexShrink: 0,
         }}
       >
-        <AccountBalanceWalletRoundedIcon fontSize="small" />
+        <AccountBalanceWalletRoundedIcon />
       </Box>
       <Typography variant="subtitle1" noWrap sx={{ fontWeight: 800, lineHeight: 1.2 }}>
         ЯсноПросто
@@ -216,24 +224,33 @@ function Brand() {
   );
 }
 
-function NavList({ activeHref, onNavigate }: { activeHref: string; onNavigate: (href: string) => void }) {
+function NavList({
+  activeHref,
+  onNavigate,
+  wrapHints = false,
+}: {
+  activeHref: string;
+  onNavigate: (href: string) => void;
+  wrapHints?: boolean;
+}) {
   const tokens = useTokens();
   return (
     <List sx={{ px: 1, py: 1, flexBasis: 1, display: "flex", flexDirection: "column", gap: 1 }}>
       {NAV_ITEMS.map((item) => (
-        <ListItem key={item.href} disablePadding sx={{ minHeight: 72, display: "flex", alignItems: "start"}}>
+        <ListItem key={item.href} disablePadding sx={{ minHeight: scalePx(72), display: "flex", alignItems: "start" }}>
           <ListItemButton
             selected={item.href === activeHref}
             onClick={() => onNavigate(item.href)}
-            sx={{ borderRadius: "12px", width: "100%", alignItems: "center" }}
+            sx={{ borderRadius: "12px", width: "100%", alignItems: "center", px: 1.5 }}
           >
-            <ListItemIcon sx={{ minWidth: 40, color: item.href === activeHref ? tokens.primary : "text.secondary" }}>
+            <ListItemIcon sx={{ minWidth: scalePx(36), color: item.href === activeHref ? tokens.primary : "text.secondary" }}>
               {item.icon}
             </ListItemIcon>
+            {/* noWrap: крупные подписи обрезаются многоточием, а не ломают высоту пункта меню. */}
             <ListItemText
               primary={item.persona}
               secondary={item.hint}
-              slotProps={{ primary: { sx: { fontWeight: 700 } } }}
+              slotProps={{ primary: { noWrap: true, sx: { fontWeight: 700 } }, secondary: { noWrap: !wrapHints } }}
             />
           </ListItemButton>
         </ListItem>

@@ -23,6 +23,7 @@ import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers } from "@/lib/demoData";
 import { portfolioFor } from "@/lib/portfolio";
 import { useTokens, tonal } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import type { Lead } from "@/lib/types";
 import { AlignVerticalCenter } from "@mui/icons-material";
 
@@ -71,7 +72,7 @@ export default function MarketplacePage() {
           border: `1px solid ${alpha(tokens.primary, 0.2)}`,
         }}
       >
-        <Typography variant="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
+        <Typography variant="h2" sx={{ fontSize: { xs: "1.6rem", sm: "2rem", md: "2.25rem", lg: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
           От идеи до подтверждённого ИИ-кейса
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5, maxWidth: 640 }}>
@@ -92,7 +93,7 @@ export default function MarketplacePage() {
           sx={{
             display: "grid",
             gap: 1.5,
-            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(5, 1fr)" },
+            gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)", lg: "repeat(4, 1fr)", xl: "repeat(5, 1fr)" },
           }}
         >
           {STEPS.map((step, i) => (
@@ -101,9 +102,9 @@ export default function MarketplacePage() {
                 <Stack direction="row" spacing={1.25} sx={{alignItems: "center",  mb: 1 }}>
                   <Box
                     sx={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: "11px",
+                      width: scalePx(34),
+                      height: scalePx(34),
+                      borderRadius: "15px",
                       display: "grid",
                       placeItems: "center",
                       bgcolor: tonal(i % 2 === 0 ? tokens.primary : tokens.secondary, 0.14),

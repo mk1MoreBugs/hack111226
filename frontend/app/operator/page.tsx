@@ -13,6 +13,7 @@ import { useActorNames, useOperatorFeed } from "@/components/operator/operatorDa
 import { apiGet } from "@/lib/api";
 import { demoDisputes, demoLeads, demoPilots } from "@/lib/demoData";
 import { tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import { useRemote } from "@/lib/useRemote";
 import type { Dispute, Lead, Pilot } from "@/lib/types";
 
@@ -57,7 +58,7 @@ export default function OperatorPage() {
         </Alert>
       )}
 
-      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" } }}>
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", xl: "repeat(4, 1fr)" } }}>
         <StatCard icon={<InsightsRoundedIcon />} label="Событий в журнале" value={String(feed.total)} tone={tokens.primary} />
         <StatCard icon={<PublishRoundedIcon />} label="Заявок опубликовано" value={String(publishedLeads.length)} tone={tokens.info} />
         <StatCard icon={<PaidRoundedIcon />} label="Активных внедрений" value={String(activePilots.length)} tone={tokens.success} />
@@ -91,9 +92,9 @@ function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: 
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           <Box
             sx={{
-              width: 40,
-              height: 40,
-              borderRadius: "13px",
+              width: scalePx(40),
+              height: scalePx(40),
+              borderRadius: "16px",
               display: "grid",
               placeItems: "center",
               bgcolor: tonal(tone, 0.14),
@@ -104,7 +105,9 @@ function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: 
             {icon}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+            {/* Без noWrap: при крупном кегле подписи вроде «Заявок опубликовано» честно
+                переносятся на вторую строку, и карточки в ряду остаются одной высоты. */}
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.35 }}>
               {label}
             </Typography>
             <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.2 }}>

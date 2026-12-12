@@ -5,12 +5,13 @@ import { alpha } from "@mui/material/styles";
 import { formatKpiValue, money, percent, plural, statusMeta, MILESTONE_STATUS } from "@/lib/format";
 import { roadmapPlan } from "@/lib/implementations";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import { ToneChip } from "@/components/market";
 import type { Milestone } from "@/lib/types";
 
 /** Крупная точка-станция на линии: контрастная цифра всегда остаётся в кружке. */
-const DOT_SIZE = 30;
-const LINE_WIDTH = 4;
+const DOT_SIZE = scalePx(30);
+const LINE_WIDTH = scalePx(4);
 
 /**
  * Дорожная карта внедрения — вертикальная схема «как линия метро»:
@@ -65,7 +66,7 @@ export function ImplementationRoadmap({
                     borderRadius: "50%",
                     display: "grid",
                     placeItems: "center",
-                    fontSize: 14,
+                    fontSize: scalePx(14),
                     fontWeight: 800,
                     lineHeight: 1,
                     bgcolor: dotBg,
@@ -81,7 +82,7 @@ export function ImplementationRoadmap({
                     sx={{
                       width: LINE_WIDTH,
                       flex: 1,
-                      minHeight: 26,
+                      minHeight: scalePx(26),
                       borderRadius: LINE_WIDTH / 2,
                       bgcolor: lineBg,
                     }}

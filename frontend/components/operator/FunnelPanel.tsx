@@ -8,6 +8,7 @@ import { SectionHeader, ToneChip } from "@/components/market";
 import { apiGet } from "@/lib/api";
 import { FUNNEL_STAGE_LABELS, money, percent } from "@/lib/format";
 import { useTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import type { FunnelEvent, FunnelRead, FunnelStage } from "@/lib/types";
 
 /**
@@ -86,7 +87,8 @@ export function FunnelPanel({ events }: FunnelPanelProps) {
   const axisColor = theme.palette.mode === "dark" ? "#9ca3af" : "#4b5563";
   const stages = funnel?.stages ?? [];
   const maxCount = Math.max(1, ...stages.map((stage) => stage.count));
-  const chartHeight = Math.max(180, stages.length * 46 + 24);
+  // Строка диаграммы тянется за кеглем подписи стадии, иначе тики начинают наезжать друг на друга.
+  const chartHeight = Math.max(scalePx(180), stages.length * scalePx(46) + scalePx(24));
 
   return (
     <Card variant="outlined">
@@ -119,8 +121,8 @@ export function FunnelPanel({ events }: FunnelPanelProps) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={stages} layout="vertical" margin={{ top: 4, right: 28, bottom: 4, left: 8 }}>
                   <CartesianGrid horizontal={false} stroke={alpha(axisColor, 0.15)} />
-                  <XAxis type="number" tick={{ fontSize: 13, fill: axisColor }} allowDecimals={false} />
-                  <YAxis type="category" dataKey="stage" width={200} tick={{ fontSize: 12.5, fill: axisColor }} />
+                  <XAxis type="number" tick={{ fontSize: scalePx(13), fill: axisColor }} allowDecimals={false} />
+                  <YAxis type="category" dataKey="stage" width={scalePx(200)} tick={{ fontSize: scalePx(12.5), fill: axisColor }} />
                   <RechartsTooltip
                     cursor={{ fill: alpha(tokens.primary, 0.06) }}
                     contentStyle={{
@@ -161,8 +163,8 @@ export function FunnelPanel({ events }: FunnelPanelProps) {
                         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                           <Box
                             sx={{
-                              width: 8,
-                              height: 8,
+                              width: scalePx(8),
+                              height: scalePx(8),
                               borderRadius: "50%",
                               flexShrink: 0,
                               bgcolor: alpha(tokens.primary, 0.4 + 0.5 * (stage.count / maxCount)),

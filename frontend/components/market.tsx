@@ -8,6 +8,7 @@ import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import { ClientTime } from "@/components/ClientTime";
 import { initials, money, percent, plural, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
 import { tonal, useTokens, type BrandTokens } from "@/lib/theme";
+import { scalePx } from "@/lib/layout";
 import { PortfolioCaseSummary, VerifiedCasesChip } from "@/components/portfolio";
 import type { Lead, LeadStatus, PerformerProfile, PortfolioCase } from "@/lib/types";
 
@@ -54,7 +55,13 @@ export function LeadStatusChip({ status }: { status: string }) {
 
 export function SectionHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: React.ReactNode }) {
   return (
-    <Stack direction="row" spacing={2} sx={{alignItems: "center",  mb: 2 }}>
+    <Stack
+      // На телефоне крупный заголовок и кнопки-фильтры делят 360px: экшен встаёт под текст,
+      // а не выдавливает заголовок в нулевую ширину. С sm — снова одна строка.
+      direction={{ xs: "column", sm: "row" }}
+      spacing={2}
+      sx={{ alignItems: { xs: "flex-start", sm: "center" }, mb: 2 }}
+    >
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="h5" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
           {title}
@@ -241,23 +248,25 @@ export function PerformerCard({ performer, cases = [], matchScore, matchHint, on
         <Stack direction="row" spacing={1.5} sx={{alignItems: "flex-start",  mb: 1.5 }}>
           <Box
             sx={{
-              width: 44,
-              height: 44,
-              borderRadius: "14px",
+              width: scalePx(44),
+              height: scalePx(44),
+              borderRadius: "18px",
               flexShrink: 0,
               display: "grid",
               placeItems: "center",
               bgcolor: performer.verified ? tonal(tokens.primary, 0.14) : tokens.surfaceContainerHigh,
               color: performer.verified ? tokens.primary : "text.secondary",
               fontWeight: 700,
-              fontSize: 15,
+              fontSize: scalePx(15),
             }}
           >
             {initials(name)}
           </Box>
           <Box sx={{ minWidth: 0, flex: 1 }}>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-              <Typography variant="subtitle1" noWrap sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+              {/* Имя переносится на вторую строку: при кегле x1.25 длинные юрлица
+                  не влезают в одну строку и обрезались бы многоточием. */}
+              <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.25, minWidth: 0 }}>
                 {name}
               </Typography>
               {performer.verified && (

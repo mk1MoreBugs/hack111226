@@ -40,7 +40,7 @@ import { portfolioFor } from "@/lib/portfolio";
 import { ClientTime } from "@/components/ClientTime";
 import { money, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
-import { CONTENT_MAX_WIDTH } from "@/lib/layout";
+import { CONTENT_MAX_WIDTH, scalePx } from "@/lib/layout";
 import { SEED } from "@/lib/constants";
 import type { Lead, PerformerCapabilities, Pilot, PortfolioCase, Proposal } from "@/lib/types";
 
@@ -238,7 +238,7 @@ export default function PerformerPage() {
               ))}
             </ToggleButtonGroup>
             <Box sx={{ flex: 1 }} />
-            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: 170, alignSelf: { xs: "stretch", md: "auto" } }}>
+            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: scalePx(170), alignSelf: { xs: "stretch", md: "auto" } }}>
               {SORTS.map((s) => (
                 <MenuItem key={s.key} value={s.key}>
                   {s.label}
@@ -487,12 +487,12 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
               <Stack key={milestone.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Box
                   sx={{
-                    width: 24,
-                    height: 24,
+                    width: scalePx(24),
+                    height: scalePx(24),
                     borderRadius: "50%",
                     display: "grid",
                     placeItems: "center",
-                    fontSize: 12,
+                    fontSize: scalePx(12),
                     fontWeight: 700,
                     flexShrink: 0,
                     bgcolor: isReleased ? tonal(tokens.success, 0.18) : tokens.surfaceContainerHigh,
