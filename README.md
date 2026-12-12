@@ -141,7 +141,7 @@ Backend построен по модулям (`backend/app/modules/`). Моду�
 │   │   ├── db/              # Base, session, registry
 │   │   ├── modules/         # diagnostic, matching, pilots_escrow, roadmap,
 │   │   │                    #   sandbox, learning, analytics, cabinets
-│   │   ├── seed/            # idempotent seed: базовые персоны, датасет, демо-лид
+│   │   ├── seed/            # idempotent seed: датасет, демо-лид
 │   │   ├── static/          # self-hosted Swagger UI и favicon
 │   │   └── main.py          # FastAPI-приложение
 │   ├── alembic/             # миграции
