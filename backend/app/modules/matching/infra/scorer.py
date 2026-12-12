@@ -154,10 +154,11 @@ class Scorer:
                 if task_type_match > 0
                 else "не совпал"
             )
-            details.append(f"тип задачи заявки «{lead_norm.task_type}» {verdict} с профилем")
+            task_label = data.task_type_label(lead_norm.task_type)
+            details.append(f"тип задачи заявки «{task_label}» {verdict} с профилем")
         else:
             details.append("⚠тип задачи заявки не определён")
-        details.append(f"смысловая близость n-грамм {text_similarity:.2f}")
+        details.append(f"смысловая близость текста {text_similarity:.2f}")
         return raw, details
 
     @staticmethod

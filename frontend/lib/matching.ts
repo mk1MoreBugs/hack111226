@@ -5,7 +5,6 @@ import type { Matching, Pilot, WeightsProfile } from "./types";
 export const WEIGHTS_PROFILES: { key: WeightsProfile; label: string; hint: string }[] = [
   { key: "balanced", label: "Сбалансированный", hint: "Подходит в большинстве случаев: смысл, отрасль и опыт учитываются одинаково." },
   { key: "cheap", label: "Дешевле", hint: "Покажет исполнителей с более доступными ценами." },
-  { key: "fast", label: "Быстрее", hint: "Покажет исполнителей, готовых начать раньше." },
   { key: "quality", label: "Качество", hint: "Покажет самых опытных и проверенных исполнителей." },
 ];
 
@@ -34,10 +33,6 @@ export function componentLabel(key: string): string {
 /** Код жёсткого фильтра → причина отказа; неизвестный код показываем как есть. */
 export function filterReason(code: string): string {
   return FILTER_REASONS[code] ?? code;
-}
-
-export function weightsProfileLabel(profile: string | null | undefined): string {
-  return WEIGHTS_PROFILES.find((item) => item.key === profile)?.label ?? "Сбалансированный";
 }
 
 /** Заявки из фикстур имеют id вида `lead-01` — двигатель работает только с UUID из базы. */
