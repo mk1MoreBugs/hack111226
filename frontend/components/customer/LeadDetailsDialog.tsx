@@ -16,10 +16,11 @@ import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithCh
 import PersonSearchRoundedIcon from "@mui/icons-material/PersonSearchRounded";
 import { alpha } from "@mui/material/styles";
 import { LeadStatusChip, ToneChip } from "@/components/market";
+import { ImplementationRoadmap } from "./ImplementationRoadmap";
 import { readTechnologies } from "@/lib/diagnostics";
 import { formatKpiValue, money } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
-import type { Lead } from "@/lib/types";
+import type { Lead, Milestone } from "@/lib/types";
 
 /** Статусы, по которым ещё имеет смысл открывать подбор исполнителя. */
 const MATCHABLE_STATUSES: Lead["status"][] = ["published", "matching", "awarded"];
@@ -32,12 +33,15 @@ function asText(value: unknown): string {
 export function LeadDetailsDialog({
   lead,
   assignedTo,
+  milestones = [],
   onClose,
   onSend,
   onMatch,
 }: {
   lead: Lead | null;
   assignedTo: string | null;
+  /** Этапы дорожной карты назначенного исполнителя: схема живёт в модалке, а не под карточкой. */
+  milestones?: Milestone[];
   onClose: () => void;
   onSend: (lead: Lead) => void;
   onMatch: (lead: Lead) => void;
@@ -116,6 +120,12 @@ export function LeadDetailsDialog({
                 )}
               </Stack>
             </Stack>
+
+            {milestones.length > 0 && (
+              <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
+                <ImplementationRoadmap milestones={milestones} />
+              </Box>
+            )}
 
             {technologies.length > 0 && (
               <Stack spacing={0.75}>

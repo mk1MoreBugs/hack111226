@@ -216,15 +216,17 @@ export default function PerformerPage() {
       {/* Feed tab */}
       {tab === 0 && (
         <Stack spacing={2} sx={COLUMN_SX}>
+          {/* Поиск — отдельной строкой между заголовком ленты и отраслями. */}
+          <TextField
+            size="small"
+            placeholder="Поиск по задачам…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            fullWidth
+            slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment> } }}
+          />
+
           <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ alignItems: { md: "center" } }}>
-            <TextField
-              size="small"
-              placeholder="Поиск по задачам…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              sx={{ maxWidth: { md: 340 }, flex: 1 }}
-              slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment> } }}
-            />
             <ToggleButtonGroup size="small" exclusive value={industry} onChange={(_e, value: string | null) => value && setIndustry(value)} sx={{ flexWrap: "wrap" }}>
               <ToggleButton value="all" sx={{ textTransform: "none", borderRadius: "10px !important", border: "1px solid", borderColor: "divider", px: 1.5 }}>
                 Все отрасли
@@ -235,7 +237,8 @@ export default function PerformerPage() {
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
-            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: 170 }}>
+            <Box sx={{ flex: 1 }} />
+            <TextField select size="small" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} sx={{ minWidth: 170, alignSelf: { xs: "stretch", md: "auto" } }}>
               {SORTS.map((s) => (
                 <MenuItem key={s.key} value={s.key}>
                   {s.label}

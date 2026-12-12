@@ -142,6 +142,13 @@ export default function CustomerPage() {
     [leads.data, detailsId],
   );
 
+  /** Этапы исполнителя, назначенного на открытую заявку: рисуем в модалке заявки. */
+  const detailsMilestones = React.useMemo(() => {
+    if (!detailsLead) return [];
+    const pilot = pilotsByLead.get(String(detailsLead.id));
+    return pilot ? milestonesFor(pilot.id) : [];
+  }, [detailsLead, pilotsByLead, milestonesFor]);
+
   const publishLead = async (lead: Lead) => {
     const outcome = await publishLeadInDb(lead);
     leads.upsertLocal(outcome.lead);
@@ -283,6 +290,7 @@ export default function CustomerPage() {
       <LeadDetailsDialog
         lead={detailsLead}
         assignedTo={detailsLead ? (pilotsByLead.get(String(detailsLead.id))?.performer_name ?? null) : null}
+        milestones={detailsMilestones}
         onClose={() => setDetailsId(null)}
         onSend={(lead) => void publishLead(lead)}
         onMatch={(lead) => {

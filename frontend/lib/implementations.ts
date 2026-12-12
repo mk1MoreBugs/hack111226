@@ -1,3 +1,4 @@
+import { plural } from "./format";
 import type { Lead, LeadStatus, Milestone, Pilot, PilotStatus } from "./types";
 
 /**
@@ -148,6 +149,85 @@ export function leadFilterCounts(
     counts[key] = filterCustomerLeads(leads, pilotsByLead, key).length;
   });
   return counts;
+}
+
+/**
+ * Демо-норматив: типовое внедрение укладывается в 12 недель.
+ * Срок этапа считается пропорционально его доле в бюджете (tranche_ratio),
+ * поэтому дорожная карта читается как «время ↔ деньги».
+ */
+export const ROADMAP_TOTAL_DAYS = 84;
+
+/** План одного этапа дорожной карты: срок, деньги и накопленный прогресс. */
+export interface MilestonePlan {
+  milestone: Milestone;
+  /** Доля бюджета этапа 0..1. */
+  share: number;
+  /** Накопленная доля бюджета после этого этапа 0..1. */
+  cumulativeShare: number;
+  durationDays: number;
+  /** День старта этапа от запуска внедрения, 1-based. */
+  startDay: number;
+  /** Последний день этапа от запуска внедрения, 1-based. */
+  endDay: number;
+  /** Первая и последняя неделя этапа — для подписи «нед. 1–4». */
+  startWeek: number;
+  endWeek: number;
+}
+
+/** Веса этапов: доли траншей, иначе суммы траншей, иначе равные части. */
+function stageWeights(milestones: readonly Milestone[]): number[] {
+  const ratios = milestones.map((milestone) => Number(milestone.tranche_ratio));
+  if (ratios.every((ratio) => Number.isFinite(ratio) && ratio > 0)) return ratios;
+
+  const amounts = milestones.map((milestone) => Number(milestone.tranche_amount));
+  if (amounts.every((amount) => Number.isFinite(amount) && amount > 0)) return amounts;
+
+  return milestones.map(() => 1);
+}
+
+/** Вертикальная дорожная карта: сроки и деньги по этапам в порядке `seq`. */
+export function roadmapPlan(milestones: readonly Milestone[]): MilestonePlan[] {
+  if (milestones.length === 0) return [];
+
+  const ordered = [...milestones].sort((a, b) => a.seq - b.seq);
+  const weights = stageWeights(ordered);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+
+  let cursor = 1;
+  let cumulativeShare = 0;
+
+  return ordered.map((milestone, index) => {
+    const share = totalWeight > 0 ? weights[index] / totalWeight : 1 / ordered.length;
+    // Срок кратен неделе: так подпись «нед. 1–4» совпадает с длительностью этапа.
+    const durationDays = Math.max(7, Math.round((share * ROADMAP_TOTAL_DAYS) / 7) * 7);
+    const startDay = cursor;
+    const endDay = cursor + durationDays - 1;
+    cursor = endDay + 1;
+    cumulativeShare += share;
+
+    return {
+      milestone,
+      share,
+      cumulativeShare: Math.min(cumulativeShare, 1),
+      durationDays,
+      startDay,
+      endDay,
+      startWeek: Math.ceil(startDay / 7),
+      endWeek: Math.ceil(endDay / 7),
+    };
+  });
+}
+
+/** «нед. 5–8» — окно этапа в неделях от запуска внедрения. */
+export function stageWindowLabel(plan: MilestonePlan): string {
+  return plan.startWeek === plan.endWeek ? `нед. ${plan.startWeek}` : `нед. ${plan.startWeek}–${plan.endWeek}`;
+}
+
+/** «≈4 недели» — длительность этапа словами. */
+export function stageDurationLabel(plan: MilestonePlan): string {
+  const weeks = Math.max(1, Math.round(plan.durationDays / 7));
+  return `≈${weeks} ${plural(weeks, "неделя", "недели", "недель")}`;
 }
 
 export interface MilestoneTotals {

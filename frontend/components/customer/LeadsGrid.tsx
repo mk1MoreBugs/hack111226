@@ -34,7 +34,8 @@ export function LeadsGrid({
       sx={{
         display: "grid",
         gap: 2,
-        gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "repeat(3, 1fr)" },
+        // Три карточки в ряд на ноутбуках и шире, две — на планшете.
+        gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, minmax(0, 1fr))" },
       }}
     >
       {leads.map((lead) => {
