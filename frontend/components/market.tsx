@@ -66,6 +66,11 @@ export function SectionHeader({ title, subtitle, action }: { title: string; subt
   );
 }
 
+interface LeadRecommendation {
+  score: number;
+  reasons: string[];
+}
+
 interface LeadCardProps {
   lead: Lead;
   /** Optional trailing action (publish, respond…). */
@@ -74,9 +79,11 @@ interface LeadCardProps {
   selected?: boolean;
   /** Имя организации исполнителя, если по заявке уже создан пилот. */
   assignedTo?: string | null;
+  /** Рекомендация движка подбора: показывается внутри карточки, а не отдельным блоком. */
+  recommendation?: LeadRecommendation;
 }
 
-export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadCardProps) {
+export function LeadCard({ lead, action, onSelect, selected, assignedTo, recommendation }: LeadCardProps) {
   const tokens = useTokens();
   return (
     <Card
@@ -133,6 +140,44 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadC
             </Tooltip>
           ))}
         </Stack>
+
+        {recommendation && (
+          <Box
+            sx={{
+              mb: 1.5,
+              p: 2,
+              // Рамка облегает содержимое (+ padding), а не растягивается на всю карточку.
+              width: "fit-content",
+              maxWidth: "100%",
+              borderRadius: 3,
+              bgcolor: tonal(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.08),
+              border: `1px solid ${alpha(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.22)}`,
+            }}
+          >
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
+              <Chip
+                size="small"
+                label={`${Math.round(recommendation.score * 100)}% fit`}
+                sx={{
+                  fontWeight: 700,
+                  borderRadius: "10px",
+                  bgcolor: tonal(recommendation.score >= 0.6 ? tokens.success : tokens.warning, 0.16),
+                  color: recommendation.score >= 0.6 ? tokens.success : tokens.warning,
+                }}
+              />
+              <Typography variant="caption" color="text.secondary">
+                рекомендация для вашего профиля
+              </Typography>
+            </Stack>
+            <Stack spacing={0.5}>
+              {recommendation.reasons.slice(0, 3).map((reason) => (
+                <Typography key={reason} variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  • {reason}
+                </Typography>
+              ))}
+            </Stack>
+          </Box>
+        )}
 
         <Divider sx={{ mb: 1.5 }} />
         <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>

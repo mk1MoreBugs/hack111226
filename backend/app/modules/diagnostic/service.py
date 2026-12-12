@@ -263,8 +263,8 @@ class DiagnosticService:
         leads = await self.repo.list_all_leads()
         return [LeadRead.model_validate(lead) for lead in leads]
 
-    async def list_published_leads(self) -> list[LeadRead]:
-        leads = await self.repo.list_published_leads()
+    async def list_active_leads(self) -> list[LeadRead]:
+        leads = await self.repo.list_active_leads()
         return [LeadRead.model_validate(lead) for lead in leads]
 
     async def get_lead(self, lead_id: uuid.UUID) -> LeadRead:

@@ -209,13 +209,11 @@ export function createAppTheme(mode: PaletteMode): Theme {
       MuiToolbar: { defaultProps: { variant: "regular" } },
       MuiTabs: {
         styleOverrides: {
-          root: { minHeight: 44, borderBottom: `1px solid ${t.outlineVariant}` },
+          root: { minHeight: 0, borderBottom: `1px solid ${t.outlineVariant}` },
           indicator: { height: 3, borderRadius: 3 },
         },
       },
-      MuiTab: {
-        styleOverrides: { root: { textTransform: "none", fontWeight: 600, fontSize: 15, minHeight: 46 } },
-      },
+     
       MuiTableCell: {
         styleOverrides: { root: { borderBottom: `1px solid ${t.outlineVariant}`, fontSize: 14.5 } },
       },

@@ -33,8 +33,7 @@ import SupportAgentRoundedIcon from "@mui/icons-material/SupportAgentRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import { useColorMode } from "./ColorModeContext";
 import { contrastOn, useTokens } from "@/lib/theme";
-
-const DRAWER_WIDTH = 264;
+import { DRAWER_WIDTH } from "@/lib/layout";
 
 const TOOLBAR_MIN_HEIGHT = { xs: 60, sm: 68 };
 
@@ -136,6 +135,8 @@ export default function AppShell({ children }: AppShellProps) {
             "& .MuiDrawer-paper": {
               width: DRAWER_WIDTH,
               boxSizing: "border-box",
+              display: "flex",
+              flexDirection: "column",
               boxShadow: "none",
               borderRight: `1px solid ${tokens.outlineVariant}`,
             },
@@ -157,7 +158,7 @@ export default function AppShell({ children }: AppShellProps) {
       </Box>
 
       <Drawer anchor="left" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
-        <Box sx={{ width: DRAWER_WIDTH, pt: 2, pb: 1 }} role="presentation">
+        <Box sx={{ width: DRAWER_WIDTH, height: "100%", display: "flex", flexDirection: "column", pt: 2, pb: 1 }} role="presentation">
           <Box sx={{ px: 2, mb: 1.5 }}>
             <Brand />
           </Box>
@@ -218,13 +219,13 @@ function Brand() {
 function NavList({ activeHref, onNavigate }: { activeHref: string; onNavigate: (href: string) => void }) {
   const tokens = useTokens();
   return (
-    <List sx={{ px: 1 }}>
+    <List sx={{ px: 1, py: 1, flex: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
       {NAV_ITEMS.map((item) => (
-        <ListItem key={item.href} disablePadding>
+        <ListItem key={item.href} disablePadding sx={{ flex: "1 1 0", minHeight: 72, display: "flex", alignItems: "stretch" }}>
           <ListItemButton
             selected={item.href === activeHref}
             onClick={() => onNavigate(item.href)}
-            sx={{ borderRadius: "12px", mb: 0.5 }}
+            sx={{ borderRadius: "12px", width: "100%", alignItems: "center" }}
           >
             <ListItemIcon sx={{ minWidth: 40, color: item.href === activeHref ? tokens.primary : "text.secondary" }}>
               {item.icon}

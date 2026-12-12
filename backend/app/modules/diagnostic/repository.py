@@ -66,10 +66,14 @@ class DiagnosticRepository:
         )
         return list(result.scalars())
 
-    async def list_published_leads(self) -> list[Lead]:
+    async def list_active_leads(self) -> list[Lead]:
+        """Активные задачи всех заказчиков: от публикации до передачи в пилот."""
         result = await self.session.execute(
             select(Lead)
-            .where(Lead.status == "published", Lead.is_deleted.is_(False))
+            .where(
+                Lead.status.in_(("published", "matching", "awarded", "in_pilot")),
+                Lead.is_deleted.is_(False),
+            )
             .order_by(Lead.created_at.desc())
         )
         return list(result.scalars())
