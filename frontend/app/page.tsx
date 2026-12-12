@@ -19,9 +19,6 @@ import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
-import CorporateFareRoundedIcon from "@mui/icons-material/CorporateFareRounded";
-import SupportAgentRoundedIcon from "@mui/icons-material/SupportAgentRounded";
-import InsightsRoundedIcon from "@mui/icons-material/InsightsRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import { LeadCard, PerformerCard, SectionHeader } from "@/components/market";
 import { emitOpenDiagnostics } from "@/lib/events";
@@ -29,16 +26,10 @@ import { demoLeads, demoPerformers } from "@/lib/demoData";
 import { useTokens, tonal } from "@/lib/theme";
 
 const STEPS = [
-  { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "5 вопросов — черновик ТЗ, KPI и бюджет пилота" },
+  { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "9 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
   { icon: <AutoAwesomeRoundedIcon />, title: "Умный подбор", text: "Ранжирование исполнителей по релевантности задаче" },
   { icon: <AccountBalanceWalletRoundedIcon />, title: "Эскроу", text: "Бюджет в траншах: деньги уходят только после приёмки KPI" },
   { icon: <WorkspacePremiumRoundedIcon />, title: "Кейс", text: "Подтверждённый результат пополняет портфолио исполнителя" },
-];
-
-const PERSONAS = [
-  { href: "/customer", icon: <CorporateFareRoundedIcon />, title: "Кабинет заказчика", text: "Заявки, пилоты, приёмка KPI, эскроу-сделки" },
-  { href: "/performer", icon: <SupportAgentRoundedIcon />, title: "Кабинет исполнителя", text: "Лента задач с матч-скорингом, отклики, портфолио" },
-  { href: "/operator", icon: <InsightsRoundedIcon />, title: "Кабинет оператора", text: "Воронка платформы, споры, аудит событий" },
 ];
 
 function matchesQuery(text: string, query: string): boolean {
@@ -186,28 +177,6 @@ export default function MarketplacePage() {
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(2, 1fr)" } }}>
           {performers.map((performer) => (
             <PerformerCard key={performer.id} performer={performer} primaryLabel="Открыть подбор" onPrimary={() => router.push("/performer")} />
-          ))}
-        </Box>
-      </Box>
-
-      {/* Personas */}
-      <Box>
-        <SectionHeader title="Кабинеты" subtitle="Каждая роль видит свою воронку: заказчик, исполнитель и оператор платформы" />
-        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
-          {PERSONAS.map((persona) => (
-            <Card key={persona.href} variant="outlined" component={Link} href={persona.href} sx={{ textDecoration: "none", color: "inherit", transition: "transform .15s ease", "&:hover": { transform: "translateY(-2px)" } }}>
-              <CardContent sx={{ p: 2.5 }}>
-                <Stack direction="row" spacing={1.5} sx={{alignItems: "center",  mb: 1 }}>
-                  <Box sx={{ color: tokens.primary, display: "grid", placeItems: "center" }}>{persona.icon}</Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                    {persona.title}
-                  </Typography>
-                </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {persona.text}
-                </Typography>
-              </CardContent>
-            </Card>
           ))}
         </Box>
       </Box>

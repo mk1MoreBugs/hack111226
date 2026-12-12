@@ -1,0 +1,35 @@
+# Прод-стек: только собранные образы, без bind-mount и без --reload.
+#
+#   docker compose -f compose.prod.yaml up --build
+#
+# Dev-вариант с autoreload (правки подхватываются без перезапуска): compose.yaml.
+
+services:
+  web:
+    build:
+      context: ./frontend
+      # target намеренно не указан: последняя стадия Dockerfile — runner (standalone).
+      target: runner
+    command: ["node", "server.js"]
+    ports:
+      - "8080:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      NEXT_TELEMETRY_DISABLED: "1"
+      # NEXT_PUBLIC_* уже вшиты в бандл на этапе build, см. frontend/Dockerfile.
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    # Команда из Dockerfile: uvicorn без --reload.
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: ${DATABASE_URL}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

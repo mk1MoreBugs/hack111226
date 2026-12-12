@@ -1,19 +1,57 @@
+# Dev-стек с autoreload: исходники монтируются в контейнеры, поэтому uvicorn и
+# `next dev` перезапускаются при изменении файлов на хосте.
+#
+#   docker compose up --build      # первый запуск
+#   docker compose up              # дальше — правки подхватываются сами
+#
+# Прод-вариант (собранные образы, без монтирования): compose.prod.yaml.
+
 services:
   web:
     build:
       context: ./frontend
+      target: dev
+    # `next dev` слушает 0.0.0.0, иначе порт не виден с хоста.
+    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]
     ports:
       - "8080:3000"
     environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Опрос файлов: надёжный hot-reload для bind-mount на Docker Desktop (Win/macOS).
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+    volumes:
+      - ./frontend:/app
+      # node_modules и .next берём из образа, а не с хоста: анонимные volume
+      # перекрывают bind-mount и сохраняют установленные зависимости.
+      - /app/node_modules
+      - /app/.next
     restart: unless-stopped
 
   api:
     build:
       context: ./backend
+    # watchfiles уже в uvicorn[standard], отдельная зависимость не нужна.
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/app
     environment:
+      APP_ENV: dev
       DATABASE_URL: ${DATABASE_URL}
+      # Опрос файлов: надёжный reload для bind-mount на Docker Desktop (Win/macOS).
+      WATCHFILES_FORCE_POLLING: "true"
     ports:
       - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
     restart: unless-stopped

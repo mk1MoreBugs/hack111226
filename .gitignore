@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Frontend domain modules live in frontend/lib — the Python template above
+# ignores every `lib/` directory, which would keep the whole frontend data layer out of git.
+!frontend/lib/

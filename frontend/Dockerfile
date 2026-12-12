@@ -1,3 +1,15 @@
+# Dev-стадия: исходники приходят bind-mount'ом из compose.yaml, поэтому код
+# здесь нужен только для того, чтобы образ запускался и без монтирования.
+FROM node:22-alpine AS dev
+WORKDIR /app
+COPY package.json package-lock.json* ./
+RUN npm install
+COPY . .
+ENV NODE_ENV=development \
+    NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000
+CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./

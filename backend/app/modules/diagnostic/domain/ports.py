@@ -20,6 +20,12 @@ class DiagnosticProfile:
     agent_steps: list[str] = field(default_factory=list)
     budget: float = 0.0
     target_kpis: list[dict] = field(default_factory=list)
+    # Decision-maker context: who answers, the goal pursued and the suggested AI technologies.
+    role: str = ""
+    goal: str = ""
+    technologies: list[dict] = field(default_factory=list)
+    baseline: str = ""
+    data: str = ""
 
 
 class DiagnosticAgentPort(Protocol):

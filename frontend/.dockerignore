@@ -1,0 +1,13 @@
+# Зависимости и артефакты сборки ставит/собирает сам образ — с хоста они не нужны
+# (host node_modules для другой платформы ломает контейнер).
+node_modules
+.next
+out
+tsconfig.tsbuildinfo
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Секреты и локальные настройки передаются через environment в compose.
+.env*.local

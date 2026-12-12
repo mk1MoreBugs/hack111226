@@ -27,11 +27,13 @@ import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithChangesRounded";
 import AssignmentTurnedInRoundedIcon from "@mui/icons-material/AssignmentTurnedInRounded";
 import { alpha, useTheme } from "@mui/material/styles";
-import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
+import { LeadCard, LeadStatusChip, SectionHeader, ToneChip } from "@/components/market";
 import { useTable } from "@/lib/useTable";
-import { emitOpenDiagnostics, EV_LEAD_CREATED, onEvent } from "@/lib/events";
+import { emitOpenDiagnostics, EV_LEAD_SAVED, onEvent, type EvLeadSavedDetail } from "@/lib/events";
 import { demoLeads, demoMilestones, demoPilots } from "@/lib/demoData";
 import { getSupabase, tryRemote } from "@/lib/supabase";
+import { publishLeadInDb } from "@/lib/leads";
+import { readTechnologies } from "@/lib/diagnostics";
 import { compactMoney, formatKpiValue, money, percent, statusMeta, MILESTONE_STATUS } from "@/lib/format";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
 import type { Lead, Milestone, Pilot } from "@/lib/types";
@@ -56,15 +58,18 @@ export default function CustomerPage() {
   const pilots = useTable<Pilot>("pilots", demoPilots);
   const milestones = useTable<Milestone>("milestones", demoMilestones, { order: { column: "seq", ascending: true } });
 
-  // New drafts produced by the global AI-diagnostics dialog land here immediately.
+  // Drafts and published leads produced by the global AI-diagnostics dialog land here immediately.
   React.useEffect(
     () =>
-      onEvent(EV_LEAD_CREATED, (event) => {
-        const detail = (event as CustomEvent<{ lead: Lead }>).detail;
-        if (detail?.lead) {
-          leads.insert(detail.lead);
-          setSnack(`Черновик «${detail.lead.title}» добавлен в заявку`);
-        }
+      onEvent(EV_LEAD_SAVED, (event) => {
+        const detail = (event as CustomEvent<EvLeadSavedDetail>).detail;
+        if (!detail?.lead) return;
+        leads.upsert(detail.lead);
+        setSnack(
+          detail.lead.status === "published"
+            ? `Заявка «${detail.lead.title}» опубликована — исполнители увидят её в ленте`
+            : `Черновик «${detail.lead.title}» сохранён в заявках`,
+        );
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -83,11 +88,21 @@ export default function CustomerPage() {
     }
   }, [leads.data, filter]);
 
-  const publishLead = (lead: Lead) => {
-    leads.patch(lead.id, { status: "published" });
-    void tryRemote(() => getSupabase()?.from("leads").update({ status: "published" }).eq("id", lead.id) ?? Promise.resolve());
-    setSnack(`Заявка «${lead.title}» опубликована — исполнители увидят её в ленте`);
+  const publishLead = async (lead: Lead) => {
+    const outcome = await publishLeadInDb(lead);
+    leads.upsert(outcome.lead);
+    setSnack(
+      outcome.persisted
+        ? `Заявка «${lead.title}» опубликована — исполнители увидят её в ленте`
+        : `Заявка «${lead.title}» опубликована локально: база недоступна, исполнители её не увидят`,
+    );
   };
+
+  const [detailsId, setDetailsId] = React.useState<string | null>(null);
+  const detailsLead = React.useMemo(
+    () => leads.data.find((lead) => String(lead.id) === String(detailsId)) ?? null,
+    [leads.data, detailsId],
+  );
 
   const currentPilot = pilots.data[0];
   const pilotMilestones = React.useMemo(
@@ -127,7 +142,8 @@ export default function CustomerPage() {
                 Начните с AI-диагностики
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                5 вопросов — и у вас готовый черновик ТЗ, целевые KPI и бюджет пилота. Дальше задача уходит исполнителям.
+                9 вопросов — и у вас готовый черновик ТЗ: рекомендованные ИИ-технологии, целевые KPI и бюджет пилота.
+                Дальше задачу можно сохранить черновиком или сразу отправить исполнителям.
               </Typography>
             </Box>
             <Button variant="contained" size="large" startIcon={<SmartToyRoundedIcon />} onClick={emitOpenDiagnostics} sx={{ px: 3, py: 1.2, flexShrink: 0 }}>
@@ -180,11 +196,14 @@ export default function CustomerPage() {
                 <LeadCard
                   key={lead.id}
                   lead={lead}
+                  onSelect={() => setDetailsId(lead.id)}
                   action={
                     lead.status === "draft" ? (
-                      <Button size="small" variant="contained" startIcon={<PublishedWithChangesRoundedIcon />} onClick={() => publishLead(lead)}>
-                        Опубликовать
-                      </Button>
+                      <Box onClick={(event) => event.stopPropagation()}>
+                        <Button size="small" variant="contained" startIcon={<PublishedWithChangesRoundedIcon />} onClick={() => void publishLead(lead)}>
+                          Опубликовать
+                        </Button>
+                      </Box>
                     ) : undefined
                   }
                 />
@@ -255,8 +274,133 @@ export default function CustomerPage() {
         </DialogActions>
       </Dialog>
 
+      <LeadDetailsDialog
+        lead={detailsLead}
+        onClose={() => setDetailsId(null)}
+        onSend={(lead) => void publishLead(lead)}
+      />
+
       <Snackbar open={snack !== null} autoHideDuration={4000} onClose={() => setSnack(null)} message={snack ?? ""} anchorOrigin={{ vertical: "bottom", horizontal: "center" }} />
     </Stack>
+  );
+}
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Заявка ЛПР: черновик из AI-диагностики или уже опубликованная задача. */
+function LeadDetailsDialog({ lead, onClose, onSend }: { lead: Lead | null; onClose: () => void; onSend: (lead: Lead) => void }) {
+  const tokens = useTokens();
+  const technologies = React.useMemo(() => readTechnologies(lead?.diagnostic_profile), [lead]);
+  const profile = lead?.diagnostic_profile ?? {};
+  const role = asText(profile.role);
+  const goal = asText(profile.goal);
+  const draftTz = asText(profile.draft_tz);
+  const baselineCurrent = asText(lead?.baseline?.current) || asText(lead?.baseline?.process);
+
+  return (
+    <Dialog open={lead !== null} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ fontWeight: 700, pr: 6 }}>{lead?.title ?? "Заявка"}</DialogTitle>
+      <DialogContent>
+        {lead && (
+          <Stack spacing={2} sx={{ pt: 0.5 }}>
+            <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", gap: 0.75 }}>
+              <LeadStatusChip status={lead.status} />
+              <Chip size="small" variant="outlined" label={lead.industry} sx={{ borderRadius: "10px" }} />
+              <Chip size="small" label={`Бюджет ${money(lead.budget)}`} sx={{ bgcolor: tonal(tokens.primary, 0.12), color: tokens.primary, fontWeight: 600 }} />
+            </Stack>
+
+            {(role || goal) && (
+              <Stack spacing={0.5}>
+                <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                  Роль и цель
+                </Typography>
+                <Typography variant="body2">
+                  {role && <b>{role}. </b>}
+                  {goal}
+                </Typography>
+              </Stack>
+            )}
+
+            <Stack spacing={0.5}>
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                Боль / процесс
+              </Typography>
+              <Typography variant="body2">{lead.pain}</Typography>
+            </Stack>
+
+            {baselineCurrent && (
+              <Stack spacing={0.5}>
+                <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                  Как устроено сейчас
+                </Typography>
+                <Typography variant="body2">{baselineCurrent}</Typography>
+              </Stack>
+            )}
+
+            <Stack spacing={0.5}>
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                Целевые KPI
+              </Typography>
+              <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", gap: 0.75 }}>
+                {lead.target_kpis.length === 0 ? (
+                  <Typography variant="body2" color="text.secondary">KPI не зафиксированы</Typography>
+                ) : (
+                  lead.target_kpis.map((kpi) => (
+                    <Chip key={kpi.code} size="small" label={`${kpi.name}: ${formatKpiValue(kpi.target, kpi.unit)}`} sx={{ bgcolor: tonal(tokens.secondary, 0.12), color: tokens.secondary, fontWeight: 600 }} />
+                  ))
+                )}
+              </Stack>
+            </Stack>
+
+            {technologies.length > 0 && (
+              <Stack spacing={0.75}>
+                <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                  Рекомендуемые ИИ-технологии
+                </Typography>
+                {technologies.map((tech) => (
+                  <Box key={tech.code} sx={{ p: 1.5, borderRadius: 3, bgcolor: tonal(tokens.secondary, 0.1), border: `1px solid ${alpha(tokens.secondary, 0.22)}` }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{tech.name}</Typography>
+                    {tech.why && (
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                        {tech.why}
+                      </Typography>
+                    )}
+                  </Box>
+                ))}
+              </Stack>
+            )}
+
+            {draftTz && (
+              <Stack spacing={0.5}>
+                <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+                  Черновик ТЗ
+                </Typography>
+                <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{draftTz}</Typography>
+                </Box>
+              </Stack>
+            )}
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose}>Закрыть</Button>
+        {lead?.status === "draft" && (
+          <Button
+            variant="contained"
+            startIcon={<PublishedWithChangesRoundedIcon />}
+            onClick={() => {
+              onSend(lead);
+              onClose();
+            }}
+          >
+            Отправить заявку
+          </Button>
+        )}
+      </DialogActions>
+    </Dialog>
   );
 }
 

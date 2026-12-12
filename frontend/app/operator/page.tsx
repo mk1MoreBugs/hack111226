@@ -106,8 +106,8 @@ export default function OperatorPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={funnelData} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }}>
                 <CartesianGrid horizontal={false} stroke={alpha(axisColor, 0.15)} />
-                <XAxis type="number" tick={{ fontSize: 12, fill: axisColor }} allowDecimals={false} />
-                <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 12, fill: axisColor }} />
+                <XAxis type="number" tick={{ fontSize: 13, fill: axisColor }} allowDecimals={false} />
+                <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 13, fill: axisColor }} />
                 <RechartsTooltip
                   cursor={{ fill: alpha(tokens.primary, 0.06) }}
                   contentStyle={{ background: tokens.surface, border: `1px solid ${tokens.outlineVariant}`, borderRadius: 12, color: tokens.textPrimary }}

@@ -21,63 +21,22 @@ import {
 import { alpha, useTheme } from "@mui/material/styles";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
+import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
-import { getSupabase } from "@/lib/supabase";
-import { emitLeadCreated } from "@/lib/events";
+import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
+import { emitLeadSaved } from "@/lib/events";
 import { money } from "@/lib/format";
-import type { Kpi, Lead } from "@/lib/types";
-import { contrastOn, useTokens } from "@/lib/theme";
-
-interface Question {
-  key: string;
-  question: string;
-  hint: string;
-  placeholder: string;
-  suggestions: string[];
-  /** Optional quick numeric shortcuts appended to suggestions (budget question). */
-  parse?: (raw: string) => string;
-}
-
-const QUESTIONS: Question[] = [
-  {
-    key: "industry",
-    question: "В какой отрасли работает ваш бизнес?",
-    hint: "Отрасль влияет на подбор исполнителей и целевые KPI.",
-    placeholder: "Например: оптовая торговля",
-    suggestions: ["Оптовая торговля", "Финтех", "Ритейл", "Производство", "Логистика"],
-  },
-  {
-    key: "pain",
-    question: "Какой процесс или боль вы хотите улучшить с помощью ИИ?",
-    hint: "Опишите, что делается вручную и сколько это занимает.",
-    placeholder: "Например: менеджеры собирают КП вручную, 50 минут на proposal",
-    suggestions: ["Подготовка коммерческих предложений", "Классификация обращений в поддержку", "Сравнение предложений поставщиков", "Разбор документов (OCR)", "Прогноз спроса и дефицита"],
-  },
-  {
-    key: "constraints",
-    question: "Какие ограничения по данным есть (форматы, регуляторика, обезличивание)?",
-    hint: "Если данные чувствительные — отметьте обезличивание, оно попадёт в ТЗ.",
-    placeholder: "Например: csv из 1С, нужно обезличивание, 152-ФЗ",
-    suggestions: ["CSV / XLSX из 1С", "Данные через API", "JSONL-выгрузки", "Нужно обезличивание", "Требования 152-ФЗ"],
-  },
-  {
-    key: "kpis",
-    question: "Какой целевой KPI и ожидаемый эффект хотите получить?",
-    hint: "Сформулируйте измеримую цель — по ней примем пилот.",
-    placeholder: "Например: сократить время подготовки КП до 20 минут",
-    suggestions: ["Время на операцию −50%", "Точность F1 ≥ 0.9", "Задержка ответа ≤ 500 мс", "Снижение ручного труда на 30%"],
-  },
-  {
-    key: "budget",
-    question: "Какой бюджет пилота вы готовы выделить (в рублях)?",
-    hint: "Бюджет разбивается на транши по этапам, деньги лежат в эскроу.",
-    placeholder: "Например: 500000",
-    suggestions: ["350 000 ₽", "500 000 ₽", "720 000 ₽", "1 200 000 ₽"],
-    parse: (raw) => raw.replace(/[^\d]/g, ""),
-  },
-];
+import { publishLeadInDb, saveDiagnosticLead, type SavedLead } from "@/lib/leads";
+import {
+  buildDiagnosticResult,
+  DIAGNOSTIC_QUESTIONS,
+  type DiagnosticAnswers,
+  type DiagnosticResult,
+} from "@/lib/diagnostics";
+import type { LeadStatus } from "@/lib/types";
+import { contrastOn, tonal, useTokens } from "@/lib/theme";
 
 type Phase = "chat" | "analyzing" | "result";
 
@@ -86,76 +45,12 @@ interface ChatMessage {
   text: string;
 }
 
-interface DiagnosticResult {
-  industry: string;
-  pain: string;
-  constraintsText: string;
-  anonymizationRequired: boolean;
-  kpiText: string;
-  targetKpis: Kpi[];
-  budget: number;
-  draftTz: string;
-}
+const QUESTIONS = DIAGNOSTIC_QUESTIONS;
 
-const DEFAULT_BUDGET = 500_000;
-
-function pickKpis(kpiText: string): Kpi[] {
-  const t = kpiText.toLowerCase();
-  if (/врем|минут|час/.test(t)) {
-    return [{ code: "time", name: "Время на операцию", target: 20, unit: "мин", weight: 0.6 }, { code: "latency", name: "Задержка агента", target: 900, unit: "мс", weight: 0.4 }];
-  }
-  if (/f1|точност/.test(t)) {
-    return [{ code: "f1", name: "Точность F1", target: 0.9, unit: "f1", weight: 0.6 }, { code: "latency", name: "Задержка", target: 500, unit: "мс", weight: 0.4 }];
-  }
-  if (/задерж|латент|мс/.test(t)) {
-    return [{ code: "latency", name: "Задержка ответа", target: 500, unit: "мс", weight: 0.7 }, { code: "accuracy", name: "Точность", target: 0.9, unit: "f1", weight: 0.3 }];
-  }
-  return [{ code: "manual", name: "Снижение ручного труда", target: 30, unit: "%", weight: 1 }];
-}
-
-function buildResult(answers: Record<string, string>): DiagnosticResult {
-  const industry = (answers.industry ?? "").trim() || "Не указана";
-  const pain = (answers.pain ?? "").trim();
-  const constraintsText = (answers.constraints ?? "").trim() || "Без ограничений";
-  const kpiText = (answers.kpis ?? "").trim();
-  const budgetRaw = Number((answers.budget ?? "").replace(/[^\d]/g, ""));
-  const budget = Number.isFinite(budgetRaw) && budgetRaw > 0 ? budgetRaw : DEFAULT_BUDGET;
-  const anonymizationRequired = /обезлич|аноним/i.test(constraintsText);
-  return {
-    industry,
-    pain,
-    constraintsText,
-    anonymizationRequired,
-    kpiText,
-    targetKpis: pickKpis(kpiText),
-    budget,
-    draftTz: `ИИ-решение для отрасли «${industry}»: автоматизация процесса «${pain.slice(0, 120)}». ${anonymizationRequired ? "Данные передаются только в обезличенном виде. " : ""}Целевой эффект: ${kpiText.slice(0, 140)}. Пилот в 3 этапа с приёмкой KPI и расчётами через эскроу.`,
-  };
-}
-
-function buildLead(result: DiagnosticResult): Lead {
-  return {
-    id: `lead-${Date.now()}`,
-    status: "draft",
-    title: `${result.pain.slice(0, 60) || "ИИ-пилот"} · ${result.industry}`,
-    industry: result.industry,
-    pain: result.pain,
-    budget: result.budget,
-    constraints: {
-      data_formats: [],
-      anonymization: result.anonymizationRequired ? "required" : "optional",
-    },
-    baseline: { process: result.pain, expected_effect: result.kpiText },
-    target_kpis: result.targetKpis,
-    diagnostic_profile: {
-      industry: result.industry,
-      draft_tz: result.draftTz,
-      agent_steps: ["Собрать и обезличить данные", "Пилот на реальных задачах", "Пилот под контролем наставника", "Приёмка KPI и кейс в портфолио"],
-    },
-    generated_by: "ai_stub",
-    created_at: new Date().toISOString(),
-  };
-}
+const prompt = (index: number): string => {
+  const question = QUESTIONS[Math.min(index, QUESTIONS.length - 1)];
+  return `${question.question} ${question.hint}`;
+};
 
 interface AiDiagnosticsDialogProps {
   open: boolean;
@@ -170,13 +65,19 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
   const [step, setStep] = React.useState(0);
   const [phase, setPhase] = React.useState<Phase>("chat");
   const [input, setInput] = React.useState("");
-  const [answers, setAnswers] = React.useState<Record<string, string>>({});
+  const [answers, setAnswers] = React.useState<DiagnosticAnswers>({});
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
-    { author: "bot", text: `Привет! Я соберу черновик технического задания за ${QUESTIONS.length} вопросов. ${QUESTIONS[0].question} ${QUESTIONS[0].hint}` },
+    {
+      author: "bot",
+      text: `Здравствуйте! Я помогу выбрать ИИ-технологию под вашу цель и KPI. ${QUESTIONS.length} вопросов — и у вас готовый черновик ТЗ с бюджетом пилота. ${prompt(0)}`,
+    },
   ]);
   const [result, setResult] = React.useState<DiagnosticResult | null>(null);
+  const [saved, setSaved] = React.useState<SavedLead | null>(null);
+  const [saving, setSaving] = React.useState<LeadStatus | null>(null);
   const [snack, setSnack] = React.useState<string | null>(null);
   const chatRef = React.useRef<HTMLDivElement>(null);
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const analysingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   React.useEffect(() => {
@@ -192,11 +93,12 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
   const question = QUESTIONS[Math.min(step, QUESTIONS.length - 1)];
   const answeredCount = Object.keys(answers).length;
   const progress = phase === "chat" ? (answeredCount / QUESTIONS.length) * 100 : 100;
+  const sent = saved?.lead.status === "published";
 
-  const finishConversation = (finalAnswers: Record<string, string>) => {
+  const finishConversation = (finalAnswers: DiagnosticAnswers) => {
     setPhase("analyzing");
     analysingTimer.current = setTimeout(() => {
-      setResult(buildResult(finalAnswers));
+      setResult(buildDiagnosticResult(finalAnswers));
       setPhase("result");
     }, 1400);
   };
@@ -206,43 +108,70 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     if (!value || phase !== "chat") return;
     const current = QUESTIONS[step];
     const normalized = current.parse ? current.parse(value) || value : value;
-    const nextAnswers = { ...answers, [current.key]: normalized };
+    const nextAnswers: DiagnosticAnswers = { ...answers, [current.key]: normalized };
     setMessages((prev) => [...prev, { author: "user", text: value }]);
     setAnswers(nextAnswers);
     setInput("");
     if (step + 1 < QUESTIONS.length) {
       setStep(step + 1);
       // Bot immediately asks the following question.
-      setMessages((prev) => [...prev, { author: "bot", text: `${QUESTIONS[step + 1].question} ${QUESTIONS[step + 1].hint}` }]);
+      setMessages((prev) => [...prev, { author: "bot", text: prompt(step + 1) }]);
+      window.requestAnimationFrame(() => inputRef.current?.focus());
     } else {
       finishConversation(nextAnswers);
     }
   };
 
-  const createLead = async () => {
-    if (!result) return;
-    const lead = buildLead(result);
-    const supabase = getSupabase();
-    if (supabase) {
-      try {
-        await supabase.from("leads").insert({
-          status: lead.status,
-          title: lead.title,
-          industry: lead.industry,
-          pain: lead.pain,
-          budget: lead.budget,
-          constraints: lead.constraints,
-          baseline: lead.baseline,
-          target_kpis: lead.target_kpis,
-          diagnostic_profile: lead.diagnostic_profile,
-          generated_by: lead.generated_by,
-        });
-      } catch {
-        // Table may not be provisioned — the local event keeps the demo flowing.
-      }
+  /** Chip click fills the input and focuses it, so Enter sends the answer right away. */
+  const pickSuggestion = (suggestion: string) => {
+    setInput(suggestion);
+    window.requestAnimationFrame(() => {
+      const element = inputRef.current;
+      if (!element) return;
+      element.focus();
+      const end = suggestion.length;
+      element.setSelectionRange?.(end, end);
+    });
+  };
+
+  /** Enter works even when the focus sits on a suggestion chip or the send button. */
+  const handleDialogKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    const target = event.target as HTMLElement | null;
+    if (target && ["INPUT", "TEXTAREA", "BUTTON", "A"].includes(target.tagName)) return;
+    if (!input.trim()) return;
+    event.preventDefault();
+    submitAnswer(input);
+  };
+
+  const handleSave = async (status: LeadStatus) => {
+    if (!result || saving) return;
+    setSaving(status);
+    let outcome: SavedLead;
+    if (saved && status === "draft") {
+      // Draft already stored — avoid a duplicate lead, just re-emit for the cabinet.
+      outcome = saved;
+    } else if (saved) {
+      outcome = await publishLeadInDb(saved.lead);
+    } else {
+      outcome = await saveDiagnosticLead(result, messages, status);
     }
-    emitLeadCreated(lead);
-    setSnack(`Черновик заявки создан: «${lead.title}»`);
+    setSaved(outcome);
+    setSaving(null);
+    emitLeadSaved(outcome.lead, outcome.persisted);
+    if (status === "published") {
+      setSnack(
+        outcome.persisted
+          ? `Заявка «${outcome.lead.title}» отправлена — исполнители увидят её в ленте`
+          : `Заявка «${outcome.lead.title}» отправлена локально (демо-режим: БД недоступна)`,
+      );
+    } else {
+      setSnack(
+        outcome.persisted
+          ? `Черновик «${outcome.lead.title}» сохранён в личном кабинете`
+          : `Черновик «${outcome.lead.title}» сохранён локально (демо-режим: БД недоступна)`,
+      );
+    }
   };
 
   const renderSuggestionRow = () => (
@@ -253,7 +182,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           label={s}
           size="small"
           variant="outlined"
-          onClick={() => setInput(s)}
+          onClick={() => pickSuggestion(s)}
           sx={{ flexShrink: 0, cursor: "pointer", borderColor: alpha(tokens.primary, 0.4) }}
         />
       ))}
@@ -270,9 +199,12 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
         fullWidth
         aria-labelledby="ai-diagnostics-title"
       >
-        <Box sx={{ display: "flex", flexDirection: "column", height: isMobile ? "100vh" : "min(720px, 86vh)" }}>
+        <Box
+          onKeyDown={handleDialogKeyDown}
+          sx={{ display: "flex", flexDirection: "column", height: isMobile ? "100vh" : "min(760px, 88vh)" }}
+        >
           {/* Header */}
-          <Stack direction="row" spacing={1.5} sx={{alignItems: "center",  p: 2, pb: 1.5 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", p: 2, pb: 1.5 }}>
             <Box
               sx={{
                 width: 42,
@@ -292,11 +224,13 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                 AI-диагностика
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                {phase === "result" ? "Готово · черновик ТЗ и KPI" : `Шаг ${Math.min(answeredCount + 1, QUESTIONS.length)} из ${QUESTIONS.length} · черновик ТЗ`}
+                {phase === "result"
+                  ? "Готово · технологии, KPI, черновик ТЗ и бюджет"
+                  : `Шаг ${Math.min(answeredCount + 1, QUESTIONS.length)} из ${QUESTIONS.length} · цель → KPI → технологии`}
               </Typography>
             </Box>
-            {(phase === "result") && (
-              <Button size="small" startIcon={<RestartAltRoundedIcon />} onClick={() => setOpenReset()}>
+            {phase === "result" && (
+              <Button size="small" startIcon={<RestartAltRoundedIcon />} onClick={resetDialog}>
                 Заново
               </Button>
             )}
@@ -337,7 +271,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                Собираю черновик ТЗ, подбираю целевые KPI и критерии приёмки
+                Подбираю ИИ-технологии под боль и цель, собираю KPI, черновик ТЗ и бюджет пилота
               </Typography>
             </Stack>
           )}
@@ -345,61 +279,115 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           {phase === "result" && result && (
             <Box sx={{ flex: 1, overflowY: "auto", px: 2, py: 1.5, display: "flex", flexDirection: "column", gap: 2 }}>
               <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
-                Демо-режим: результат синтетический и не является офертой. Черновик можно опубликовать и доработать.
+                Диагностика — это черновик: технологии подобраны по вашей боли и KPI. Проверьте результат и отправьте
+                заявку исполнителям или сохраните как черновик.
               </Alert>
 
-              <Stack spacing={0.75}>
-                <Typography variant="overline" color="text.secondary">Отрасль</Typography>
-                <Typography variant="body1" sx={{ fontWeight: 600 }}>{result.industry}</Typography>
+              {saved && (
+                <Alert
+                  severity={saved.persisted ? "success" : "warning"}
+                  variant="outlined"
+                  sx={{ borderRadius: 3 }}
+                >
+                  {saved.lead.status === "published"
+                    ? saved.persisted
+                      ? "Заявка опубликована: исполнители видят её в ленте."
+                      : "Заявка отправлена локально — база недоступна, данные живут до перезагрузки."
+                    : saved.persisted
+                      ? "Черновик сохранён в личном кабинете — его можно отправить в любой момент."
+                      : "Черновик сохранён локально — база недоступна, данные живут до перезагрузки."}
+                </Alert>
+              )}
+
+              <Stack direction="row" spacing={0.75} sx={{ flexWrap: "wrap", gap: 0.75 }}>
+                <Chip size="small" label={result.role} sx={{ bgcolor: tonal(tokens.primary, 0.12), color: tokens.primary, fontWeight: 600 }} />
+                <Chip size="small" variant="outlined" label={result.industry} />
+                {result.compliance.map((item) => (
+                  <Chip key={item} size="small" variant="outlined" label={item} />
+                ))}
+                {result.anonymizationRequired && <Chip size="small" color="warning" label="Обезличивание" />}
               </Stack>
 
-              <Stack spacing={0.75}>
-                <Typography variant="overline" color="text.secondary">Боль / процесс</Typography>
+              <ResultSection title="Цель на 6–12 месяцев">
+                <Typography variant="body1" sx={{ fontWeight: 600 }}>
+                  {result.goal}
+                </Typography>
+              </ResultSection>
+
+              <ResultSection title="Боль / процесс">
                 <Typography variant="body2">{result.pain}</Typography>
-              </Stack>
+              </ResultSection>
 
-              <Stack spacing={0.75}>
-                <Typography variant="overline" color="text.secondary">Ограничения по данным</Typography>
-                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                  <Chip size="small" label={result.constraintsText} variant="outlined" />
-                  {result.anonymizationRequired && <Chip size="small" color="warning" label="Обезличивание обязательно" />}
-                </Box>
-              </Stack>
+              <ResultSection title="Как устроено сейчас">
+                <Typography variant="body2">{result.baselineText}</Typography>
+              </ResultSection>
+
+              <ResultSection title="Данные и системы">
+                <Typography variant="body2">{result.dataText}</Typography>
+                  </ResultSection>
+
+              <ResultSection title="Ограничения">
+                <Typography variant="body2">{result.constraintsText}</Typography>
+              </ResultSection>
 
               <Divider />
 
-              <Stack spacing={1}>
-                <Typography variant="overline" color="text.secondary">Целевые KPI (вес приёмки)</Typography>
-                {result.targetKpis.map((kpi) => (
-                  <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                    <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ color: tokens.success }} />
-                    <Typography variant="body2" sx={{ flex: 1 }}>
-                      {kpi.name}: <b>{kpi.target} {kpi.unit === "f1" ? "(F1)" : kpi.unit}</b>
-                    </Typography>
-                    {typeof kpi.weight === "number" && (
-                      <Chip size="small" label={`вес ${(kpi.weight * 100).toFixed(0)}%`} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
-                    )}
-                  </Stack>
-                ))}
-              </Stack>
+              <ResultSection title="Рекомендуемые ИИ-технологии">
+                <Stack spacing={1}>
+                  {result.technologies.map((tech, index) => (
+                    <Box
+                      key={tech.code}
+                      sx={{ p: 1.5, borderRadius: 3, bgcolor: tonal(tokens.secondary, 0.1), border: `1px solid ${alpha(tokens.secondary, 0.22)}` }}
+                    >
+                      <Stack direction="row" spacing={1} sx={{ alignItems: "center", mb: 0.5 }}>
+                        <AutoAwesomeRoundedIcon fontSize="small" sx={{ color: tokens.secondary }} />
+                        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                          {index + 1}. {tech.name}
+                        </Typography>
+                      </Stack>
+                      <Typography variant="body2" color="text.secondary">
+                        {tech.why}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Stack>
+              </ResultSection>
 
-              <Stack spacing={0.75}>
-                <Typography variant="overline" color="text.secondary">Ожидаемый эффект</Typography>
+              <ResultSection title="Целевые KPI (вес приёмки)">
+                <Stack spacing={1}>
+                  {result.targetKpis.map((kpi) => (
+                    <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                      <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ color: tokens.success }} />
+                      <Typography variant="body2" sx={{ flex: 1 }}>
+                        {kpi.name}: <b>{kpi.target} {kpi.unit === "f1" ? "(F1)" : kpi.unit}</b>
+                      </Typography>
+                      {typeof kpi.weight === "number" && (
+                        <Chip size="small" label={`вес ${(kpi.weight * 100).toFixed(0)}%`} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
+                      )}
+                    </Stack>
+                  ))}
+                </Stack>
+              </ResultSection>
+
+              <ResultSection title="Ожидаемый эффект">
                 <Typography variant="body2">{result.kpiText}</Typography>
-              </Stack>
+              </ResultSection>
 
-              <Stack spacing={0.75}>
-                <Typography variant="overline" color="text.secondary">Черновик ТЗ</Typography>
+              <ResultSection title="Черновик ТЗ">
                 <Box sx={{ p: 1.75, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
-                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>{result.draftTz}</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                    {result.draftTz}
+                  </Typography>
                 </Box>
-              </Stack>
+              </ResultSection>
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
                 <Typography variant="h6" sx={{ fontWeight: 700 }}>
                   Бюджет пилота: {money(result.budget)}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">эскроу · 3 транша</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  эскроу · транши по приёмке KPI
+                </Typography>
               </Stack>
             </Box>
           )}
@@ -408,8 +396,12 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           {phase === "chat" && (
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
               {renderSuggestionRow()}
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+                Выберите подсказку или напишите свой ответ — Enter отправляет сообщение.
+              </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
                 <TextField
+                  inputRef={inputRef}
                   fullWidth
                   multiline
                   maxRows={3}
@@ -417,7 +409,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();
                       submitAnswer(input);
                     }
@@ -445,11 +437,28 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           )}
 
           {phase === "result" && (
-            <Stack direction="row" spacing={1} sx={{ p: 2, pt: 1.5, flexShrink: 0 }}>
-              <Button fullWidth variant="contained" startIcon={<CheckCircleOutlineRoundedIcon />} onClick={createLead} sx={{ py: 1.2 }}>
-                Создать черновик заявки
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ p: 2, pt: 1.5, flexShrink: 0 }}>
+              <Button
+                fullWidth
+                variant="outlined"
+                startIcon={saving === "draft" ? <CircularProgress size={18} color="inherit" /> : <SaveRoundedIcon />}
+                disabled={saving !== null || saved !== null}
+                onClick={() => void handleSave("draft")}
+                sx={{ py: 1.2 }}
+              >
+                {saved ? "Черновик сохранён" : "Сохранить черновик"}
               </Button>
-              <Button fullWidth variant="outlined" onClick={onClose}>
+              <Button
+                fullWidth
+                variant="contained"
+                startIcon={saving === "published" ? <CircularProgress size={18} color="inherit" /> : <SendRoundedIcon />}
+                disabled={saving !== null || sent}
+                onClick={() => void handleSave("published")}
+                sx={{ py: 1.2 }}
+              >
+                {sent ? "Заявка отправлена" : "Отправить заявку"}
+              </Button>
+              <Button onClick={onClose} sx={{ flexShrink: 0 }}>
                 Закрыть
               </Button>
             </Stack>
@@ -467,14 +476,26 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     </>
   );
 
-  function setOpenReset() {
+  function resetDialog() {
     setStep(0);
     setPhase("chat");
     setInput("");
     setAnswers({});
     setResult(null);
-    setMessages([
-      { author: "bot", text: `Начнём заново. ${QUESTIONS[0].question} ${QUESTIONS[0].hint}` },
-    ]);
+    setSaved(null);
+    setSaving(null);
+    setMessages([{ author: "bot", text: `Начнём заново. ${prompt(0)}` }]);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
   }
+}
+
+function ResultSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Stack spacing={0.75}>
+      <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
+        {title}
+      </Typography>
+      {children}
+    </Stack>
+  );
 }
