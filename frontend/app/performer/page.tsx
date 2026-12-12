@@ -12,6 +12,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   InputAdornment,
   LinearProgress,
   MenuItem,
@@ -27,6 +28,8 @@ import {
 } from "@mui/material";import { useTheme } from "@mui/material/styles";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
+import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
+import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
 import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio";
@@ -34,7 +37,8 @@ import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers, demoProjects } from "@/lib/demoData";
 import { portfolioFor } from "@/lib/portfolio";
-import { dateTime, money, relativeTime, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
+import { ClientTime } from "@/components/ClientTime";
+import { money, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { SEED } from "@/lib/constants";
@@ -116,7 +120,7 @@ export default function PerformerPage() {
 
   // Demo identity: this cabinet acts as perf-01 (verified, mentor_mentee capable).
   const caps: PerformerCapabilities =
-    demoPerformers.find((p) => p.id === DEMO_CABINET_PROFILE_ID)?.capabilities ?? { verified_cases: 0, min_budget: 0 };
+    demoPerformers.find((p) => p.id === "perf-01")?.capabilities ?? { verified_cases: 0, min_budget: 0 };
 
   const [proposals, setProposals] = React.useState<Proposal[]>(DEMO_PROPOSALS);
   const [dialogLead, setDialogLead] = React.useState<Lead | null>(null);
@@ -156,7 +160,7 @@ export default function PerformerPage() {
     setDialogLead(lead);
     setCoverLetter(
       `Здравствуйте! Задача «${lead.title}» близка к моему опыту: ${caps.technologies?.slice(0, 2).join(", ")}. ` +
-        `Предлагаю начать с пилота на реальных задачах и довести KPI «${lead.target_kpis[0]?.name ?? "целевой"}» до факта. Готов стартовать на этой неделе.`,
+        `Предлагаю начать с тестового запуска на реальных задачах и довести KPI «${lead.target_kpis[0]?.name ?? "целевой"}» до факта. Готов стартовать на этой неделе.`,
     );
     setCadence("weekly");
   };
@@ -288,7 +292,7 @@ export default function PerformerPage() {
                           {lead?.title ?? `Задача ${proposal.lead_id}`}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          отправлен {dateTime(proposal.created_at)} · компания: {proposal.team_composition.map((t) => t.full_name).join(", ")}
+                          отправлен <ClientTime value={proposal.created_at} /> · компания: {proposal.team_composition.map((t) => t.full_name).join(", ")}
                         </Typography>
                         {proposal.cover_letter && (
                           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
@@ -374,7 +378,7 @@ export default function PerformerPage() {
                 helperText="Расскажите, как именно решите задачу и какой первый шаг предложите"
               />
 
-              <TextField select label="Формат ревью" value={cadence} onChange={(e) => setCadence(e.target.value)} helperText="Как часто сверяться с заказчиком в пилоте">
+              <TextField select label="Формат ревью" value={cadence} onChange={(e) => setCadence(e.target.value)} helperText="Как часто сверяться с заказчиком о внедрении">
                 {REVIEW_CADENCES.map((c) => (
                   <MenuItem key={c.value} value={c.value}>
                     {c.label}
@@ -454,7 +458,7 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
           {pilot.industry && <Chip size="small" variant="outlined" label={pilot.industry} sx={{ borderRadius: "10px" }} />}
           <Box sx={{ flex: 1 }} />
           <Typography variant="caption" color="text.secondary">
-            назначен {relativeTime(pilot.created_at)}
+            назначен <ClientTime value={pilot.created_at} mode="relative" />
           </Typography>
         </Stack>
 
@@ -506,7 +510,7 @@ function ProjectCard({ pilot }: { pilot: Pilot }) {
           })}
           {milestones.length === 0 && (
             <Typography variant="body2" color="text.secondary">
-              Дорожная карта ещё формируется — этапы появятся после старта пилота.
+              Дорожная карта ещё формируется — этапы появятся после старта проекта.
             </Typography>
           )}
         </Stack>

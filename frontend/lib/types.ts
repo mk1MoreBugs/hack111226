@@ -347,4 +347,29 @@ export interface FunnelEvent {
   published: boolean;
 }
 
+/** Стадия воронки платформы: `AnalyticsService.get_funnel` считает её по журналу событий. */
+export interface FunnelStage {
+  stage: string;
+  count: number;
+  /** Доля перехода из предыдущей стадии (0..1); у первой стадии и разрывов — null. */
+  conversion: number | null;
+  avg_days: number | null;
+  escrow_volume: number;
+}
+
+export interface FunnelRead {
+  stages: FunnelStage[];
+  escrow_volume_total: number;
+  avg_time_days: number | null;
+}
+
+/** Демо-персона из `/api/v1/demo/personas`: аудит подписывает ею `actor_user_id`. */
+export interface PersonaRef {
+  slug: string;
+  title: string;
+  role_slug: string;
+  user_id: string;
+  full_name: string;
+}
+
 export type Row = { id: string };

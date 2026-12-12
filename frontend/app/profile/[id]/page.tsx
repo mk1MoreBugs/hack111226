@@ -21,7 +21,8 @@ import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import { demoPerformers, demoReviews } from "@/lib/demoData";
 import { portfolioFor } from "@/lib/portfolio";
 import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio";
-import { initials, money, shortDate } from "@/lib/format";
+import { ClientTime } from "@/components/ClientTime";
+import { initials, money } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 
 const DELIVERY_MODE_LABELS: Record<string, string> = {
@@ -204,7 +205,7 @@ export default function PerformerProfilePage() {
                     )}
                     <Box sx={{ flex: 1 }} />
                     <Typography variant="caption" color="text.secondary">
-                      {shortDate(review.created_at)}
+                      <ClientTime value={review.created_at} mode="shortDate" />
                     </Typography>
                   </Stack>
                   <Typography variant="body2" color="text.secondary">

@@ -158,7 +158,6 @@ export function createAppTheme(mode: PaletteMode): Theme {
       MuiCardHeader: {
         styleOverrides: { root: { padding: "16px 20px 8px" }, title: { fontSize: 17, fontWeight: 650 } },
       },
-      MuiCardContent: { styleOverrides: { root: { padding: 20, "&:last-child": { paddingBottom: 20 } } } },
       MuiCardActions: { styleOverrides: { root: { padding: "8px 16px 16px", gap: 8 } } },
       MuiButton: {
         defaultProps: { disableElevation: true },

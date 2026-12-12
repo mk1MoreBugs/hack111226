@@ -6,7 +6,8 @@ import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import ScheduleRoundedIcon from "@mui/icons-material/ScheduleRounded";
 import { caseTitle } from "@/lib/portfolio";
-import { formatKpiValue, plural, shortDate } from "@/lib/format";
+import { ClientTime } from "@/components/ClientTime";
+import { formatKpiValue, plural } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import type { PortfolioCase } from "@/lib/types";
 
@@ -103,7 +104,7 @@ export function PortfolioCaseDetails({ item }: PortfolioCaseProps) {
           )}
           <Box sx={{ flex: 1 }} />
           <Typography variant="caption" color="text.secondary">
-            {shortDate(item.confirmed_at ?? item.created_at)}
+            <ClientTime value={item.confirmed_at ?? item.created_at} mode="shortDate" />
           </Typography>
         </Stack>
 

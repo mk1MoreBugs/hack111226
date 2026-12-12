@@ -5,10 +5,11 @@ import { Box, Button, Card, CardContent, Chip, Divider, Rating, Stack, Tooltip, 
 import { alpha, useTheme } from "@mui/material/styles";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
-import { initials, money, percent, plural, relativeTime, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
+import { ClientTime } from "@/components/ClientTime";
+import { initials, money, percent, plural, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
 import { tonal, useTokens, type BrandTokens } from "@/lib/theme";
 import { PortfolioCaseSummary, VerifiedCasesChip } from "@/components/portfolio";
-import type { Lead, PerformerProfile, PortfolioCase } from "@/lib/types";
+import type { Lead, LeadStatus, PerformerProfile, PortfolioCase } from "@/lib/types";
 
 /** Сколько кейсов показываем прямо в карточке: остальные живут в профиле. */
 const PORTFOLIO_PREVIEW_SIZE = 2;
@@ -84,9 +85,14 @@ interface LeadCardProps {
   assignedTo?: string | null;
   /** Рекомендация движка подбора: показывается внутри карточки, а не отдельным блоком. */
   recommendation?: LeadRecommendation;
+  /**
+   * Стадия потока для чипа статуса: заказчику показываем «В работе»/«Завершено»
+   * по прогрессу внедрения, а не сырой статус заявки. По умолчанию — статус заявки.
+   */
+  status?: LeadStatus;
 }
 
-export function LeadCard({ lead, action, onSelect, selected, assignedTo, recommendation }: LeadCardProps) {
+export function LeadCard({ lead, action, onSelect, selected, assignedTo, recommendation, status }: LeadCardProps) {
   const tokens = useTokens();
   return (
     <Card
@@ -105,11 +111,11 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo, recomme
     >
       <CardContent sx={{ flex: 1, p: 2.5, "&:last-child": { pb: 2.5 } }}>
         <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 1.5, flexWrap: "wrap", gap: 0.75 }}>
-          <LeadStatusChip status={lead.status} />
+          <LeadStatusChip status={status ?? lead.status} />
           <Chip size="small" variant="outlined" label={lead.industry} sx={{ borderRadius: "10px" }} />
           <Box sx={{ flex: 1 }} />
           <Typography variant="caption" color="text.secondary">
-            {relativeTime(lead.created_at)}
+            <ClientTime value={lead.created_at} mode="relative" />
           </Typography>
         </Stack>
 
@@ -186,7 +192,7 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo, recomme
         <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
           <Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }}>
-              Бюджет пилота
+              Бюджет внедрения
             </Typography>
             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: tokens.primary }}>
               {money(lead.budget)}

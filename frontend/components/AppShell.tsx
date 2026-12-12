@@ -48,9 +48,9 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Главная", short: "Главная", icon: <StorefrontRoundedIcon />, hint: "Каталог задач и исполнителей", persona: "Главная" },
-  { href: "/customer", label: "Кабинет заказчика", short: "Заказчик", icon: <CorporateFareRoundedIcon />, hint: "Диагностика, пилоты, эскроу", persona: "Заказчик" },
-  { href: "/performer", label: "Кабинет исполнителя", short: "Исполнитель", icon: <SupportAgentRoundedIcon />, hint: "Лиды, отклики, портфолио", persona: "Исполнитель" },
-  { href: "/operator", label: "Кабинет оператора", short: "Оператор", icon: <InsightsRoundedIcon />, hint: "Воронка, споры, аудит", persona: "Оператор платформы" },
+  { href: "/customer", label: "Кабинет заказчика", short: "Заказчик", icon: <CorporateFareRoundedIcon />, hint: "Диагностика, внедрения, подбор", persona: "Заказчик" },
+  { href: "/performer", label: "Кабинет исполнителя", short: "Исполнитель", icon: <SupportAgentRoundedIcon />, hint: "Отклики, проекты, портфолио", persona: "Исполнитель" },
+  { href: "/operator", label: "Сотрудник платформы", short: "Сотрудник", icon: <InsightsRoundedIcon />, hint: "Воронка, споры, аудит", persona: "Сотрудник платформы" },
 ];
 
 interface AppShellProps {

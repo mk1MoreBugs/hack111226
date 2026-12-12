@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import {
   Alert,
   Box,
@@ -35,6 +36,7 @@ import {
   type DiagnosticAnswers,
   type DiagnosticResult,
 } from "@/lib/diagnostics";
+import { FIRST_QUESTION_BY_ROLE, roleFromPathname, type DemoRole } from "@/lib/diagnosticsRoles";
 import type { LeadStatus } from "@/lib/types";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
 
@@ -45,22 +47,29 @@ interface ChatMessage {
   text: string;
 }
 
-const QUESTIONS = DIAGNOSTIC_QUESTIONS;
-
-const prompt = (index: number): string => {
-  const question = QUESTIONS[Math.min(index, QUESTIONS.length - 1)];
-  return `${question.question} ${question.hint}`;
-};
-
 interface AiDiagnosticsDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Персона для первого вопроса; по умолчанию выводится из `pathname`. */
+  role?: DemoRole;
 }
 
-export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDialogProps) {
+export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: AiDiagnosticsDialogProps) {
   const theme = useTheme();
   const tokens = useTokens();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const pathname = usePathname();
+
+  const role = roleProp ?? roleFromPathname(pathname);
+  // Первый вопрос зависит от роли, остальные восемь общие — индекс шага идёт по этому массиву.
+  const questions = React.useMemo(
+    () => [FIRST_QUESTION_BY_ROLE[role], ...DIAGNOSTIC_QUESTIONS.slice(1)],
+    [role],
+  );
+  const prompt = (index: number): string => {
+    const item = questions[Math.min(index, questions.length - 1)];
+    return `${item.question} ${item.hint}`;
+  };
 
   const [step, setStep] = React.useState(0);
   const [phase, setPhase] = React.useState<Phase>("chat");
@@ -69,7 +78,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
   const [messages, setMessages] = React.useState<ChatMessage[]>(() => [
     {
       author: "bot",
-      text: `Здравствуйте! Я помогу выбрать ИИ-технологию под вашу цель и KPI. ${QUESTIONS.length} вопросов — и у вас готовый черновик ТЗ с бюджетом пилота. ${prompt(0)}`,
+      text: `Здравствуйте! Я помогу выбрать ИИ-технологию под вашу цель и KPI. ${questions.length} вопросов — и у вас готовый черновик ТЗ с бюджетом внедрения. ${prompt(0)}`,
     },
   ]);
   const [result, setResult] = React.useState<DiagnosticResult | null>(null);
@@ -79,6 +88,8 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
   const chatRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const analysingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Шаг, ответ на который уже принят: защищает от двойного клика по снипету и клика + Enter. */
+  const answeredStep = React.useRef<number | null>(null);
 
   React.useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
@@ -90,9 +101,9 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     };
   }, []);
 
-  const question = QUESTIONS[Math.min(step, QUESTIONS.length - 1)];
+  const question = questions[Math.min(step, questions.length - 1)];
   const answeredCount = Object.keys(answers).length;
-  const progress = phase === "chat" ? (answeredCount / QUESTIONS.length) * 100 : 100;
+  const progress = phase === "chat" ? (answeredCount / questions.length) * 100 : 100;
   const sent = saved?.lead.status === "published";
 
   const finishConversation = (finalAnswers: DiagnosticAnswers) => {
@@ -106,13 +117,15 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
   const submitAnswer = (raw: string) => {
     const value = raw.trim();
     if (!value || phase !== "chat") return;
-    const current = QUESTIONS[step];
+    if (answeredStep.current === step) return;
+    answeredStep.current = step;
+    const current = questions[step];
     const normalized = current.parse ? current.parse(value) || value : value;
     const nextAnswers: DiagnosticAnswers = { ...answers, [current.key]: normalized };
     setMessages((prev) => [...prev, { author: "user", text: value }]);
     setAnswers(nextAnswers);
     setInput("");
-    if (step + 1 < QUESTIONS.length) {
+    if (step + 1 < questions.length) {
       setStep(step + 1);
       // Bot immediately asks the following question.
       setMessages((prev) => [...prev, { author: "bot", text: prompt(step + 1) }]);
@@ -120,18 +133,6 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     } else {
       finishConversation(nextAnswers);
     }
-  };
-
-  /** Chip click fills the input and focuses it, so Enter sends the answer right away. */
-  const pickSuggestion = (suggestion: string) => {
-    setInput(suggestion);
-    window.requestAnimationFrame(() => {
-      const element = inputRef.current;
-      if (!element) return;
-      element.focus();
-      const end = suggestion.length;
-      element.setSelectionRange?.(end, end);
-    });
   };
 
   /** Enter works even when the focus sits on a suggestion chip or the send button. */
@@ -211,7 +212,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
               <Typography variant="caption" color="text.secondary">
                 {phase === "result"
                   ? "Готово · технологии, KPI, черновик ТЗ и бюджет"
-                  : `Шаг ${Math.min(answeredCount + 1, QUESTIONS.length)} из ${QUESTIONS.length} · цель → KPI → технологии`}
+                  : `Шаг ${Math.min(answeredCount + 1, questions.length)} из ${questions.length} · цель → KPI → технологии`}
               </Typography>
             </Box>
             {phase === "result" && (
@@ -256,18 +257,19 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                   pt: 0.5,
                 }}
               >
+                {/* Снипет — готовый ответ: клик уходит тем же путём, что Enter и кнопка отправки. */}
                 {question.suggestions.map((s) => (
                   <Chip
                     key={s}
                     label={s}
                     variant="outlined"
-                    onClick={() => pickSuggestion(s)}
+                    onClick={() => submitAnswer(s)}
                     sx={{
                       cursor: "pointer",
                       borderColor: alpha(tokens.primary, 0.4),
-                      fontSize: "1.15rem",
+                      fontSize: "0.8625rem",
                       height: "auto",
-                      "& .MuiChip-label": { px: 2, py: 1.25 },
+                      "& .MuiChip-label": { px: 1.5, py: 0.95 },
                     }}
                   />
                 ))}
@@ -282,7 +284,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                Подбираю ИИ-технологии под боль и цель, собираю KPI, черновик ТЗ и бюджет пилота
+                Подбираю ИИ-технологии под боль и цель, собираю KPI, черновик ТЗ и бюджет внедрения
               </Typography>
             </Stack>
           )}
@@ -394,7 +396,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
                 <Typography variant="h6" sx={{ fontWeight: 700 }}>
-                  Бюджет пилота: {money(result.budget)}
+                  Бюджет внедрения: {money(result.budget)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
                   эскроу · транши по приёмке KPI
@@ -407,7 +409,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
           {phase === "chat" && (
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                Выберите вариант выше или напишите свой ответ — Enter отправляет сообщение.
+                Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение.
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
                 <TextField
@@ -494,6 +496,7 @@ export default function AiDiagnosticsDialog({ open, onClose }: AiDiagnosticsDial
     setResult(null);
     setSaved(null);
     setSaving(null);
+    answeredStep.current = null;
     setMessages([{ author: "bot", text: `Начнём заново. ${prompt(0)}` }]);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }

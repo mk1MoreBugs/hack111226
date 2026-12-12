@@ -46,6 +46,12 @@ def _money(value: Decimal | float) -> Decimal:
 # Назначать исполнителя имеет смысл только по опубликованной заявке: черновик ещё не видят.
 ASSIGNABLE_LEAD_STATUSES = ("published", "matching")
 
+# В работу берут уже назначенного исполнителя; повторный клик по «В работу» — не ошибка.
+STARTABLE_PILOT_STATUSES = ("roadmap_pending", "sandbox_ready", "in_pilot")
+
+# Завершённый этап не переоткрываем: транш по нему уже выплачен.
+DONE_MILESTONE_STATUSES = ("released", "kpi_confirmed")
+
 
 class PilotsEscrowService:
     def __init__(
@@ -268,6 +274,90 @@ class PilotsEscrowService:
         if pilot is None:
             raise NotFoundError("Пилот не найден")
         return await self._compose_pilot(pilot)
+
+    async def start_implementation(self, lead_id: uuid.UUID) -> PilotRead:
+        """ЛПР берёт заявку в работу: пилот и заявка переходят в стадию «В работе».
+
+        Исполнитель к этому моменту уже выбран, поэтому пилот обязателен. Повторный
+        клик по «В работу» идемпотентен: статусы просто подтверждаются заново.
+        """
+        lead = await self.session.get(Lead, lead_id)
+        if lead is None:
+            raise NotFoundError("Заявка не найдена")
+        if lead.customer_user_id != self.user.id:
+            raise PermissionDeniedError("Нет доступа к этой заявке")
+        pilot = await self.repo.get_pilot_by_lead(lead_id)
+        if pilot is None:
+            raise NotFoundError("Исполнитель по заявке ещё не выбран")
+        if pilot.status not in STARTABLE_PILOT_STATUSES:
+            raise ConflictError("Взять в работу можно только внедрение с исполнителем")
+
+        pilot.status = "in_pilot"
+        lead.status = "in_pilot"
+        return await self._finish_pilot(pilot)
+
+    async def complete_implementation(self, pilot_id: uuid.UUID) -> PilotRead:
+        """ЛПР завершает внедрение: этапы закрываются, остаток бюджета уходит исполнителю.
+
+        Транши по KPI выплачиваются отдельно, поэтому здесь освобождается только
+        остаток эскроу — одним идемпотентным RELEASE. Повторный клик по «Завершено»
+        возвращает текущий состав без 409, чтобы демо не ломалось.
+        """
+        pilot = await self.repo.get_pilot(pilot_id)
+        if pilot is None:
+            raise NotFoundError("Пилот не найден")
+        lead = await self.session.get(Lead, pilot.lead_id)
+        if lead is None:
+            raise NotFoundError("Заявка не найдена")
+        if lead.customer_user_id != self.user.id:
+            raise PermissionDeniedError("Нет доступа к этому внедрению")
+        if pilot.status == "completed":
+            return await self._compose_pilot(pilot)
+        if pilot.status != "in_pilot":
+            raise ConflictError("Завершить можно только внедрение в работе")
+
+        pilot.status = "completed"
+        lead.status = "closed"
+        for milestone in pilot.milestones:
+            if milestone.status not in DONE_MILESTONE_STATUSES:
+                milestone.status = "released"
+
+        escrow = await self.repo.get_escrow_by_pilot(pilot.id)
+        if escrow is not None:
+            remaining = _money(escrow.balance_held)
+            release_key = f"RELEASE:pilot:{pilot.id}"
+            if remaining > 0:
+                if not await self.repo.has_ledger(release_key):
+                    await self.repo.add_ledger(
+                        EscrowLedger(
+                            escrow_account_id=escrow.id,
+                            operation="RELEASE",
+                            amount=remaining,
+                            idempotency_key=release_key,
+                            reference={
+                                "pilot_id": str(pilot.id),
+                                "reason": "implementation_completed",
+                            },
+                        )
+                    )
+                    self.outbox.record(
+                        Event(
+                            type=ESCROW_RELEASED,
+                            aggregate_type="escrow_account",
+                            aggregate_id=escrow.id,
+                            actor_user_id=self.user.id,
+                            payload={
+                                "escrow_account_id": str(escrow.id),
+                                "amount": float(remaining),
+                                "pilot_id": str(pilot.id),
+                                "reason": "implementation_completed",
+                            },
+                        )
+                    )
+                escrow.balance_held = Decimal("0.00")
+            escrow.status = "settled"
+
+        return await self._finish_pilot(pilot)
 
     async def confirm_kpi(
         self, pilot_id: uuid.UUID, milestone_id: uuid.UUID, payload: ConfirmKpi
