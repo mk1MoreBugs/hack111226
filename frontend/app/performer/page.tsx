@@ -12,7 +12,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Divider,
   InputAdornment,
   LinearProgress,
   MenuItem,
@@ -28,14 +27,14 @@ import {
 } from "@mui/material";import { useTheme } from "@mui/material/styles";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
-import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
-import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
 import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
+import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio";
 import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
-import { demoLeads, demoPerformers, demoPortfolioCases, demoProjects } from "@/lib/demoData";
-import { dateTime, formatKpiValue, money, relativeTime, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
+import { demoLeads, demoPerformers, demoProjects } from "@/lib/demoData";
+import { portfolioFor } from "@/lib/portfolio";
+import { dateTime, money, relativeTime, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import { CONTENT_MAX_WIDTH } from "@/lib/layout";
 import { SEED } from "@/lib/constants";
@@ -96,6 +95,8 @@ function relevance(lead: Lead, caps: PerformerCapabilities): { score: number; re
   return { score: Math.min(score, 1), reasons };
 }
 
+const DEMO_CABINET_PROFILE_ID = "perf-01";
+
 export default function PerformerPage() {
   const tokens = useTokens();
   const theme = useTheme();
@@ -109,13 +110,13 @@ export default function PerformerPage() {
 
   // Шлюз отдаёт исполнителю только опубликованные заявки.
   const leadsTable = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/performer/leads", "performer"), demoLeads);
-  const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), demoPortfolioCases);
+  const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), portfolioFor(DEMO_CABINET_PROFILE_ID));
   // Проекты появляются, когда заказчик назначил исполнителя из подборки.
   const projectsTable = useRemote<Pilot>(() => apiGet<Pilot[]>("/api/v1/performer/projects", "performer"), demoProjects);
 
   // Demo identity: this cabinet acts as perf-01 (verified, mentor_mentee capable).
   const caps: PerformerCapabilities =
-    demoPerformers.find((p) => p.id === "perf-01")?.capabilities ?? { verified_cases: 0, min_budget: 0 };
+    demoPerformers.find((p) => p.id === DEMO_CABINET_PROFILE_ID)?.capabilities ?? { verified_cases: 0, min_budget: 0 };
 
   const [proposals, setProposals] = React.useState<Proposal[]>(DEMO_PROPOSALS);
   const [dialogLead, setDialogLead] = React.useState<Lead | null>(null);
@@ -336,41 +337,14 @@ export default function PerformerPage() {
       {/* Portfolio tab */}
       {tab === 3 && (
         <Stack spacing={2} sx={COLUMN_SX}>
-          <SectionHeader title="Портфолио" subtitle="Кейсы с подтверждёнными заказчиком KPI — они поднимают вас в подборке" />
+          <SectionHeader
+            title="Портфолио"
+            subtitle="Кейсы с подтверждёнными заказчиком KPI — они поднимают вас в подборке"
+            action={<VerifiedCasesChip count={portfolioTable.data.length} />}
+          />
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr" }}>
             {portfolioTable.data.map((item) => (
-              <Card key={item.id} variant="outlined">
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack direction="row" spacing={1} sx={{alignItems: "center",  mb: 1.25, flexWrap: "wrap", gap: 0.75 }}>
-                    <Chip size="small" icon={<VerifiedRoundedIcon />} label={item.industry} sx={{ bgcolor: tonal(tokens.info, 0.12), color: tokens.info, fontWeight: 600 }} />
-                    <Chip size="small" icon={<WorkspacePremiumRoundedIcon />} label="KPI подтверждены" sx={{ bgcolor: tonal(tokens.success, 0.13), color: tokens.success, fontWeight: 600 }} />
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" color="text.secondary">
-                      {relativeTime(item.confirmed_at ?? item.created_at)}
-                    </Typography>
-                  </Stack>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
-                    {item.task}
-                  </Typography>
-                  <Divider sx={{ mb: 1 }} />
-                  <Stack spacing={0.75}>
-                    {item.plan_kpis.map((kpi, idx) => {
-                      const actual = item.actual_kpis[idx] ?? kpi;
-                      return (
-                        <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                          <Typography variant="caption" sx={{ flex: 1, color: "text.secondary" }}>
-                            {kpi.name}
-                          </Typography>
-                          <Typography variant="caption">план {formatKpiValue(kpi.target, kpi.unit)}</Typography>
-                          <Typography variant="caption" sx={{ fontWeight: 700, color: tokens.success }}>
-                            факт {formatKpiValue(actual.target, actual.unit)}
-                          </Typography>
-                        </Stack>
-                      );
-                    })}
-                  </Stack>
-                </CardContent>
-              </Card>
+              <PortfolioCaseDetails key={item.id} item={item} />
             ))}
           </Box>
         </Stack>

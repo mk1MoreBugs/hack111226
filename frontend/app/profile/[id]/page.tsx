@@ -17,10 +17,11 @@ import {
 import { alpha } from "@mui/material/styles";
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
-import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
-import { demoPerformers, demoPortfolioCases, demoReviews } from "@/lib/demoData";
-import { formatKpiValue, initials, money, shortDate } from "@/lib/format";
+import { demoPerformers, demoReviews } from "@/lib/demoData";
+import { portfolioFor } from "@/lib/portfolio";
+import { PortfolioCaseDetails, VerifiedCasesChip } from "@/components/portfolio";
+import { initials, money, shortDate } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 
 const DELIVERY_MODE_LABELS: Record<string, string> = {
@@ -35,10 +36,7 @@ export default function PerformerProfilePage() {
   const id = params?.id ?? "";
 
   const performer = demoPerformers.find((p) => p.id === id);
-  const portfolio = React.useMemo(
-    () => demoPortfolioCases.filter((c) => c.performer_profile_id === id),
-    [id],
-  );
+  const portfolio = React.useMemo(() => portfolioFor(id), [id]);
   const reviews = React.useMemo(
     () => demoReviews.filter((r) => r.performer_profile_id === id),
     [id],
@@ -120,9 +118,7 @@ export default function PerformerProfilePage() {
                 {(caps.delivery_modes ?? []).map((mode) => (
                   <Chip key={mode} size="small" icon={<PersonRoundedIcon />} label={DELIVERY_MODE_LABELS[mode] ?? mode} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
                 ))}
-                {(caps.verified_cases ?? 0) > 0 && (
-                  <Chip size="small" icon={<WorkHistoryRoundedIcon />} label={`${caps.verified_cases} подтверждённых кейса`} sx={{ bgcolor: tonal(tokens.success, 0.12), color: tokens.success, fontWeight: 600 }} />
-                )}
+                <VerifiedCasesChip count={portfolio.length} />
               </Stack>
             </Box>
           </Stack>
@@ -171,38 +167,7 @@ export default function PerformerProfilePage() {
         ) : (
           <Stack spacing={2}>
             {portfolio.map((item) => (
-              <Card key={item.id} variant="outlined">
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.75, mb: 1 }}>
-                    <Chip size="small" icon={<VerifiedRoundedIcon />} label={item.industry} sx={{ bgcolor: tonal(tokens.info, 0.12), color: tokens.info, fontWeight: 600 }} />
-                    <Chip size="small" icon={<WorkHistoryRoundedIcon />} label="KPI подтверждены" sx={{ bgcolor: tonal(tokens.success, 0.13), color: tokens.success, fontWeight: 600 }} />
-                    <Box sx={{ flex: 1 }} />
-                    <Typography variant="caption" color="text.secondary">
-                      {shortDate(item.confirmed_at ?? item.created_at)}
-                    </Typography>
-                  </Stack>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>
-                    {item.task}
-                  </Typography>
-                  <Divider sx={{ mb: 1 }} />
-                  <Stack spacing={0.75}>
-                    {item.plan_kpis.map((kpi, idx) => {
-                      const actual = item.actual_kpis[idx] ?? kpi;
-                      return (
-                        <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                          <Typography variant="caption" sx={{ flex: 1, color: "text.secondary", minWidth: 140 }}>
-                            {kpi.name}
-                          </Typography>
-                          <Typography variant="caption">план {formatKpiValue(kpi.target, kpi.unit)}</Typography>
-                          <Typography variant="caption" sx={{ fontWeight: 700, color: tokens.success }}>
-                            факт {formatKpiValue(actual.target, actual.unit)}
-                          </Typography>
-                        </Stack>
-                      );
-                    })}
-                  </Stack>
-                </CardContent>
-              </Card>
+              <PortfolioCaseDetails key={item.id} item={item} />
             ))}
           </Stack>
         )}

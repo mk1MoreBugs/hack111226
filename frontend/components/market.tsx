@@ -4,11 +4,14 @@ import * as React from "react";
 import { Box, Button, Card, CardContent, Chip, Divider, Rating, Stack, Tooltip, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import VerifiedRoundedIcon from "@mui/icons-material/VerifiedRounded";
-import WorkHistoryRoundedIcon from "@mui/icons-material/WorkHistoryRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
-import { initials, money, percent, relativeTime, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
+import { initials, money, percent, plural, relativeTime, statusMeta, LEAD_STATUS, type ChipTone } from "@/lib/format";
 import { tonal, useTokens, type BrandTokens } from "@/lib/theme";
-import type { Lead, PerformerProfile } from "@/lib/types";
+import { PortfolioCaseSummary, VerifiedCasesChip } from "@/components/portfolio";
+import type { Lead, PerformerProfile, PortfolioCase } from "@/lib/types";
+
+/** Сколько кейсов показываем прямо в карточке: остальные живут в профиле. */
+const PORTFOLIO_PREVIEW_SIZE = 2;
 
 /**
  * Chip tones resolve against the active theme instead of hardcoded hex values —
@@ -198,6 +201,8 @@ export function LeadCard({ lead, action, onSelect, selected, assignedTo, recomme
 
 interface PerformerCardProps {
   performer: PerformerProfile;
+  /** Портфолио исполнителя; длина списка задаёт число на зелёной плашке. */
+  cases?: PortfolioCase[];
   /** Relevance score 0..1 shown as a match badge when provided. */
   matchScore?: number;
   matchHint?: string;
@@ -207,10 +212,12 @@ interface PerformerCardProps {
   onOpen?: () => void;
 }
 
-export function PerformerCard({ performer, matchScore, matchHint, onPrimary, primaryLabel = "Профиль", onOpen }: PerformerCardProps) {
+export function PerformerCard({ performer, cases = [], matchScore, matchHint, onPrimary, primaryLabel = "Профиль", onOpen }: PerformerCardProps) {
   const tokens = useTokens();
   const caps = performer.capabilities;
   const name = performer.display_name ?? "Исполнитель";
+  const previewCases = cases.slice(0, PORTFOLIO_PREVIEW_SIZE);
+  const restCases = cases.length - previewCases.length;
   return (
     <Card
       variant="outlined"
@@ -290,13 +297,29 @@ export function PerformerCard({ performer, matchScore, matchHint, onPrimary, pri
           {(caps.industries ?? []).slice(0, 3).map((industry) => (
             <Chip key={industry} size="small" variant="outlined" label={industry} sx={{ borderRadius: "10px" }} />
           ))}
-          {(caps.verified_cases ?? 0) > 0 && (
-            <Chip size="small" icon={<WorkHistoryRoundedIcon />} label={`${caps.verified_cases} кейса`} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
-          )}
+          <VerifiedCasesChip count={cases.length} />
           {caps.delivery_modes?.includes("mentor_mentee") && (
             <Chip size="small" icon={<PersonRoundedIcon />} label="Наставник + Стажёр" sx={{ bgcolor: tokens.surfaceContainerHigh }} />
           )}
         </Stack>
+
+        {previewCases.length > 0 && (
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="overline" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
+              Портфолио
+            </Typography>
+            <Stack spacing={1}>
+              {previewCases.map((item) => (
+                <PortfolioCaseSummary key={item.id} item={item} />
+              ))}
+            </Stack>
+            {restCases > 0 && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                Ещё {restCases} {plural(restCases, "кейс", "кейса", "кейсов")} — в профиле
+              </Typography>
+            )}
+          </Box>
+        )}
 
         <Divider sx={{ mb: 1.5 }} />
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>

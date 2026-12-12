@@ -212,12 +212,28 @@ export interface Matching {
   candidates: MatchingCandidate[];
 }
 
+/**
+ * Кейс портфолио. Narrative-поля (`title`, `problem`, `solution`, `result`) описывают
+ * историю внедрения; `task` — формулировка для движка подбора (название + проблема),
+ * поэтому в демо-фикстурах его можно не дублировать.
+ */
 export interface PortfolioCase {
   id: string;
   performer_profile_id: string;
-  pilot_id: string;
+  /** Reference-кейс из датасета не привязан к пилоту — как и nullable-колонка в БД. */
+  pilot_id?: string | null;
   industry: string;
-  task: string;
+  task?: string;
+  /** Название кейса для портфолио. */
+  title?: string;
+  /** Процесс и боль заказчика до внедрения. */
+  problem?: string;
+  /** Что именно внедрили. */
+  solution?: string;
+  /** Измеримый итог внедрения. */
+  result?: string;
+  /** Срок внедрения, дней. */
+  duration_days?: number | null;
   plan_kpis: Kpi[];
   actual_kpis: Kpi[];
   mentor_user_id: string | null;

@@ -21,6 +21,7 @@ import { apiGet } from "@/lib/api";
 import { emitOpenDiagnostics } from "@/lib/events";
 import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers } from "@/lib/demoData";
+import { portfolioFor } from "@/lib/portfolio";
 import { useTokens, tonal } from "@/lib/theme";
 import type { Lead } from "@/lib/types";
 import { AlignVerticalCenter } from "@mui/icons-material";
@@ -47,6 +48,12 @@ export default function MarketplacePage() {
   const performers = React.useMemo(
     () => [...demoPerformers].sort((a, b) => (b.capabilities.rating ?? 0) - (a.capabilities.rating ?? 0)),
     [],
+  );
+
+  // Портфолио отдаётся карточке целиком: из него же считается плашка «N подтверждённых кейсов».
+  const portfolioByPerformer = React.useMemo(
+    () => new Map(performers.map((performer) => [performer.id, portfolioFor(performer.id)])),
+    [performers],
   );
 
   const scrollToCatalog = () => {
@@ -150,7 +157,12 @@ export default function MarketplacePage() {
         />
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(2, 1fr)" } }}>
           {performers.map((performer) => (
-            <PerformerCard key={performer.id} performer={performer} onOpen={() => router.push(`/profile/${performer.id}`)} />
+            <PerformerCard
+              key={performer.id}
+              performer={performer}
+              cases={portfolioByPerformer.get(performer.id) ?? []}
+              onOpen={() => router.push(`/profile/${performer.id}`)}
+            />
           ))}
         </Box>
       </Box>
