@@ -1,0 +1,94 @@
+# Dev-стек с autoreload: исходники монтируются в контейнеры, поэтому uvicorn и
+# `next dev` перезапускаются при изменении файлов на хосте.
+#
+#   docker compose up --build      # первый запуск (создаёт БД и применяет схему)
+#   docker compose up              # дальше — правки подхватываются сами
+#
+# Прод-вариант (собранные образы, без монтирования): compose.prod.yaml.
+#
+# Postgres в контейнере заменяет Supabase: на бесплатном тарифе Supabase прямой
+# хост (db.<ref>.supabase.co) доступен только по IPv6, а пулеры рвут соединение.
+# Схема из supabase/schema.sql накатывается один раз — при создании тома db_data.
+
+services:
+  db:
+    # «slim»-вариант официального образа: те же дефолтные настройки Postgres,
+    # но на Alpine и без компиляторов/доков.
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    # Все настройки — дефолтные, кроме пароля/базы из переменных выше.
+    ports:
+      # На хосте 5433, чтобы не конфликтовать с локальным Postgres на 5432.
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      # Выполняются docker-entrypoint'ом только на пустом томе, в алфавитном порядке.
+      - ./supabase/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      target: dev
+    # `next dev` слушает 0.0.0.0, иначе порт не виден с хоста.
+    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+    ports:
+      - "8080:3000"
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Опрос файлов: надёжный hot-reload для bind-mount на Docker Desktop (Win/macOS).
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      # Фронт ходит только в FastAPI-шлюз; браузер резолвит localhost хоста.
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    volumes:
+      - ./frontend:/app
+      # node_modules и .next берём из образа, а не с хоста: анонимные volume
+      # перекрывают bind-mount и сохраняют установленные зависимости.
+      - /app/node_modules
+      - /app/.next
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    # watchfiles уже в uvicorn[standard], отдельная зависимость не нужна.
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --reload
+      - --reload-dir
+      - /app/app
+    environment:
+      APP_ENV: dev
+      # Внутри compose-сети БД доступна по имени сервиса.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/app}
+      # Опрос файлов: надёжный reload для bind-mount на Docker Desktop (Win/macOS).
+      WATCHFILES_FORCE_POLLING: "true"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      # Синтетический датасет нужен сиду: `docker compose exec api python -m app.seed`.
+      - ./supabase:/app/supabase:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db_data:

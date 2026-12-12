@@ -1,0 +1,128 @@
+import type { LeadStatus, MilestoneStatus, PilotStatus, ProposalStatus } from "./types";
+
+export const money = (value: number | string | null | undefined): string => {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return "—";
+  return `${n.toLocaleString("ru-RU", { maximumFractionDigits: 0 })} ₽`;
+};
+
+export const compactMoney = (value: number | string | null | undefined): string => {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return "—";
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(".", ",")} млн ₽`;
+  if (Math.abs(n) >= 1_000) return `${Math.round(n / 1000)} тыс ₽`;
+  return `${n} ₽`;
+};
+
+export const shortDate = (value: string | null | undefined): string => {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "short" });
+};
+
+export const dateTime = (value: string | null | undefined): string => {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+};
+
+export const relativeTime = (value: string | null | undefined): string => {
+  if (!value) return "—";
+  const diff = Date.now() - new Date(value).getTime();
+  const mins = Math.round(diff / 60_000);
+  if (mins < 1) return "только что";
+  if (mins < 60) return `${mins} мин назад`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} ч назад`;
+  const days = Math.round(hours / 24);
+  if (days < 31) return `${days} дн назад`;
+  return shortDate(value);
+};
+
+export const percent = (value: number | string | null | undefined, digits = 0): string =>
+  `${(Number(value ?? 0) * 100).toFixed(digits).replace(".", ",")}%`;
+
+export const formatKpiValue = (value: number, unit: string): string => {
+  if (unit === "%" ) return `${value}%`;
+  if (unit === "f1" || unit === "recall" || unit === "precision") return value.toFixed(2);
+  if (unit === "мс" || unit === "ms") return `${value} мс`;
+  if (unit === "мин") return `${value} мин`;
+  return `${value} ${unit}`.trim();
+};
+
+export type ChipTone = "neutral" | "primary" | "success" | "warning" | "error" | "info";
+
+interface StatusMeta {
+  label: string;
+  tone: ChipTone;
+}
+
+export const LEAD_STATUS: Record<LeadStatus, StatusMeta> = {
+  draft: { label: "Черновик", tone: "neutral" },
+  published: { label: "Опубликован", tone: "info" },
+  matching: { label: "Подбор", tone: "primary" },
+  awarded: { label: "Исполнитель выбран", tone: "primary" },
+  in_pilot: { label: "В пилоте", tone: "warning" },
+  closed: { label: "Завершён", tone: "success" },
+  cancelled: { label: "Отменён", tone: "error" },
+};
+
+export const PILOT_STATUS: Record<PilotStatus, StatusMeta> = {
+  roadmap_pending: { label: "Дорожная карта", tone: "neutral" },
+  sandbox_ready: { label: "Готов к пилоту", tone: "info" },
+  in_pilot: { label: "Пилот идёт", tone: "warning" },
+  kpi_review: { label: "Приёмка KPI", tone: "primary" },
+  completed: { label: "Завершён", tone: "success" },
+  disputed: { label: "Спор", tone: "error" },
+  cancelled: { label: "Отменён", tone: "error" },
+};
+
+export const MILESTONE_STATUS: Record<MilestoneStatus, StatusMeta> = {
+  pending: { label: "Ожидает", tone: "neutral" },
+  active: { label: "В работе", tone: "warning" },
+  kpi_submitted: { label: "KPI на проверке", tone: "primary" },
+  kpi_confirmed: { label: "KPI подтверждены", tone: "success" },
+  released: { label: "Транш выплачен", tone: "success" },
+  disputed: { label: "Спор", tone: "error" },
+};
+
+export const PROPOSAL_STATUS: Record<ProposalStatus, StatusMeta> = {
+  submitted: { label: "Отправлен", tone: "info" },
+  shortlisted: { label: "В шорт-листе", tone: "primary" },
+  selected: { label: "Выбран", tone: "success" },
+  rejected: { label: "Отклонён", tone: "error" },
+  withdrawn: { label: "Отозван", tone: "neutral" },
+};
+
+export const DISPUTE_STATUS: Record<string, StatusMeta> = {
+  opened: { label: "Открыт", tone: "error" },
+  reviewing: { label: "На рассмотрении", tone: "warning" },
+  resolved_release: { label: "Выплачено", tone: "success" },
+  resolved_refund: { label: "Возврат", tone: "success" },
+  resolved_partial: { label: "Частично", tone: "success" },
+};
+
+export const FUNNEL_STAGE_LABELS: Record<string, string> = {
+  diagnostic_completed: "Диагностика",
+  lead_published: "Заявка опубликована",
+  matching_generated: "Подбор сформирован",
+  proposal_submitted: "Отклик",
+  pilot_created: "Пилот создан",
+  kpi_confirmed: "KPI подтверждены",
+  dispute_opened: "Спор",
+};
+
+export function statusMeta(map: Record<string, StatusMeta>, key: string): StatusMeta {
+  return map[key] ?? { label: key.replaceAll("_", " "), tone: "neutral" };
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}

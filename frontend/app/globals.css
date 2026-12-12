@@ -1,0 +1,11 @@
+/* Base styles are owned by the MUI theme (CssBaseline in components/AppProviders.tsx).
+   Only document-level tweaks live here. */
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+::selection {
+  background: rgba(79, 70, 229, 0.18);
+}

@@ -1,0 +1,7 @@
+PERFORMER_SELECTED = "performer_selected"
+PILOT_CREATED = "pilot_created"
+ESCROW_HELD = "escrow_held"
+KPI_CONFIRMED = "kpi_confirmed"
+ESCROW_RELEASED = "escrow_released"
+DISPUTE_OPENED = "dispute_opened"
+DISPUTE_RESOLVED = "dispute_resolved"
