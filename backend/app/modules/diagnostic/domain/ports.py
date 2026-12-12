@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Protocol, TypeVar
 
 T = TypeVar("T")
@@ -8,6 +9,8 @@ T = TypeVar("T")
 class Message:
     sender: str  # "customer" | "agent"
     content: str
+    # Время сообщения нужно только для отдачи истории клиенту (MessageRead).
+    created_at: datetime | None = None
 
 
 @dataclass
