@@ -1,16 +1,20 @@
 "use client";
 
 import { Box, Button, Stack, Typography } from "@mui/material";
-import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import { alpha } from "@mui/material/styles";
 import { formatKpiValue, money, percent, plural, statusMeta, MILESTONE_STATUS } from "@/lib/format";
 import { roadmapPlan } from "@/lib/implementations";
-import { contrastOn, useTokens } from "@/lib/theme";
+import { contrastOn, tonal, useTokens } from "@/lib/theme";
 import { ToneChip } from "@/components/market";
 import type { Milestone } from "@/lib/types";
 
+/** Крупная точка-станция на линии: контрастная цифра всегда остаётся в кружке. */
+const DOT_SIZE = 30;
+const LINE_WIDTH = 4;
+
 /**
- * Дорожная карта внедрения — вертикальная схема, по строке на этап:
- * срок → деньги → что считается достижением результата.
+ * Дорожная карта внедрения — вертикальная схема «как линия метро»:
+ * точки-станции соединены линией, по строке на этап: срок → деньги → KPI.
  */
 export function ImplementationRoadmap({
   milestones,
@@ -32,57 +36,80 @@ export function ImplementationRoadmap({
           : "Дорожная карта: этапы не заданы"}
       </Typography>
 
-      {plan.map((item) => {
-        const { milestone } = item;
-        const meta = statusMeta(MILESTONE_STATUS, milestone.status);
-        const done = milestone.status === "released";
-        const lineBg = done ? tokens.success : milestone.status === "active" ? tokens.primary : tokens.surfaceContainerHigh;
-        const kpis =
-          milestone.target_kpis.length > 0
-            ? milestone.target_kpis.map((kpi) => `${kpi.name} ${formatKpiValue(kpi.target, kpi.unit)}`).join(" · ")
-            : "KPI не заданы";
+      <Stack spacing={0}>
+        {plan.map((item, index) => {
+          const { milestone } = item;
+          const meta = statusMeta(MILESTONE_STATUS, milestone.status);
+          const done = milestone.status === "released" || milestone.status === "kpi_confirmed";
+          const live = milestone.status === "active" || milestone.status === "kpi_submitted";
+          const disputed = milestone.status === "disputed";
+          const last = index === plan.length - 1;
 
-        return (
-          <Stack key={milestone.id} direction="row" spacing={1.25} sx={{ alignItems: "flex-start" }}>
-            <Box
-              sx={{
-                width: 24,
-                height: 24,
-                flexShrink: 0,
-                borderRadius: "50%",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 12,
-                fontWeight: 700,
-                bgcolor: lineBg,
-                color: done ? contrastOn(lineBg) : "text.secondary",
-                mt: 0.25,
-              }}
-            >
-              {done ? <CheckCircleRoundedIcon sx={{ fontSize: 15 }} /> : milestone.seq}
-            </Box>
+          const dotBg = disputed ? tokens.warning : done ? tokens.success : live ? tokens.primary : tonal(tokens.primary, 0.16);
+          const dotColor = done || live || disputed ? contrastOn(dotBg) : tokens.primary;
+          const lineBg = done ? alpha(tokens.success, 0.65) : alpha(tokens.primary, 0.3);
 
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.5 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {milestone.name}
-                </Typography>
-                <ToneChip tone={meta.tone} label={meta.label} />
+          const kpis =
+            milestone.target_kpis.length > 0
+              ? milestone.target_kpis.map((kpi) => `${kpi.name} ${formatKpiValue(kpi.target, kpi.unit)}`).join(" · ")
+              : "KPI не заданы";
+
+          return (
+            <Stack key={milestone.id} direction="row" spacing={1.5}>
+              {/* Линия метро: точка-станция + перегон до следующего этапа */}
+              <Stack sx={{ alignItems: "center", flexShrink: 0 }}>
+                <Box
+                  sx={{
+                    width: DOT_SIZE,
+                    height: DOT_SIZE,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: 14,
+                    fontWeight: 800,
+                    lineHeight: 1,
+                    bgcolor: dotBg,
+                    color: dotColor,
+                    border: done || live || disputed ? "none" : `2px solid ${alpha(tokens.primary, 0.45)}`,
+                    boxShadow: done || live ? `0 0 0 4px ${alpha(dotBg, 0.16)}` : "none",
+                  }}
+                >
+                  {milestone.seq}
+                </Box>
+                {!last && (
+                  <Box
+                    sx={{
+                      width: LINE_WIDTH,
+                      flex: 1,
+                      minHeight: 26,
+                      borderRadius: LINE_WIDTH / 2,
+                      bgcolor: lineBg,
+                    }}
+                  />
+                )}
               </Stack>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                нед. {item.startWeek}–{item.endWeek} · {money(milestone.tranche_amount)} ({percent(item.share)} бюджета) ·{" "}
-                {kpis}
-              </Typography>
-            </Box>
 
-            {milestone.status === "kpi_submitted" && onConfirm && (
-              <Button size="small" variant="contained" sx={{ flexShrink: 0 }} onClick={() => onConfirm(milestone)}>
-                Принять KPI
-              </Button>
-            )}
-          </Stack>
-        );
-      })}
+              <Box sx={{ minWidth: 0, flex: 1, pb: last ? 0 : 2 }}>
+                <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.5, minHeight: `${DOT_SIZE}px` }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {milestone.name}
+                  </Typography>
+                  <ToneChip tone={meta.tone} label={meta.label} />
+                </Stack>
+                <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                  нед. {item.startWeek}–{item.endWeek} · {money(milestone.tranche_amount)} ({percent(item.share)} бюджета) ·{" "}
+                  {kpis}
+                </Typography>
+                {milestone.status === "kpi_submitted" && onConfirm && (
+                  <Button size="small" variant="contained" sx={{ mt: 1 }} onClick={() => onConfirm(milestone)}>
+                    Принять KPI
+                  </Button>
+                )}
+              </Box>
+            </Stack>
+          );
+        })}
+      </Stack>
     </Stack>
   );
 }
