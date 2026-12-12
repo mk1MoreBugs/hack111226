@@ -219,9 +219,9 @@ function Brand() {
 function NavList({ activeHref, onNavigate }: { activeHref: string; onNavigate: (href: string) => void }) {
   const tokens = useTokens();
   return (
-    <List sx={{ px: 1, py: 1, flex: 1, display: "flex", flexDirection: "column", gap: 0.5 }}>
+    <List sx={{ px: 1, py: 1, flexBasis: 1, display: "flex", flexDirection: "column", gap: 1 }}>
       {NAV_ITEMS.map((item) => (
-        <ListItem key={item.href} disablePadding sx={{ flex: "1 1 0", minHeight: 72, display: "flex", alignItems: "stretch" }}>
+        <ListItem key={item.href} disablePadding sx={{ minHeight: 72, display: "flex", alignItems: "start"}}>
           <ListItemButton
             selected={item.href === activeHref}
             onClick={() => onNavigate(item.href)}
