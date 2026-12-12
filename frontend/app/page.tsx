@@ -23,6 +23,7 @@ import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers } from "@/lib/demoData";
 import { useTokens, tonal } from "@/lib/theme";
 import type { Lead } from "@/lib/types";
+import { AlignVerticalCenter } from "@mui/icons-material";
 
 const STEPS = [
   { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "9 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
@@ -64,7 +65,7 @@ export default function MarketplacePage() {
         }}
       >
         <Typography variant="h2" sx={{ fontSize: { xs: "1.75rem", sm: "2.25rem", md: "2.75rem" }, fontWeight: 800, lineHeight: 1.15, maxWidth: 720 }}>
-          От идеи до подтверждённого ИИ-кейса — через диагностику, пилот и эскроу
+          От идеи до подтверждённого ИИ-кейса
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mt: 1.5, maxWidth: 640 }}>
           Опишите боль — AI соберёт ТЗ и KPI, подберёт исполнителей с подтверждённым опытом, а оплата уйдёт только после приёмки результатов.
@@ -73,9 +74,6 @@ export default function MarketplacePage() {
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 3 }}>
           <Button size="large" variant="contained" startIcon={<SmartToyRoundedIcon />} onClick={emitOpenDiagnostics} sx={{ px: 3, py: 1.4 }}>
             Пройти AI-диагностику
-          </Button>
-          <Button size="large" variant="outlined" onClick={scrollToCatalog} endIcon={<ArrowForwardRoundedIcon />} sx={{ px: 3, py: 1.4 }}>
-            Смотреть каталог
           </Button>
         </Stack>
       </Box>
