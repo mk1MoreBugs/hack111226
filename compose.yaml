@@ -83,6 +83,8 @@ services:
       - "8000:8000"
     volumes:
       - ./backend/app:/app/app
+      # Синтетический датасет нужен сиду: `docker compose exec api python -m app.seed`.
+      - ./supabase:/app/supabase:ro
     depends_on:
       db:
         condition: service_healthy

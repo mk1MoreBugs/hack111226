@@ -68,12 +68,26 @@ class PilotRead(BaseModel):
     escrow: EscrowAccountRead | None = None
     ledger: list[LedgerEntryRead] = []
     created_at: datetime
+    # Denormalized for the cabinets: the performer sees the project by the lead title,
+    # the customer sees who is assigned to the lead card.
+    performer_name: str | None = None
+    lead_title: str | None = None
+    industry: str | None = None
 
 
 class PilotCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     proposal_id: uuid.UUID
+
+
+class AssignRequest(BaseModel):
+    """Назначение исполнителя из подборки: пилот создаётся без отклика."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    performer_profile_id: uuid.UUID
+    mentor_mentee_link_id: uuid.UUID | None = None
 
 
 class ConfirmKpi(BaseModel):

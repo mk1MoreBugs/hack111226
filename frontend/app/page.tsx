@@ -1,16 +1,13 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Box,
   Button,
   Card,
   CardContent,
-  InputAdornment,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import { alpha } from "@mui/material/styles";
@@ -18,12 +15,14 @@ import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
 import AccountBalanceWalletRoundedIcon from "@mui/icons-material/AccountBalanceWalletRounded";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
-import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
 import { LeadCard, PerformerCard, SectionHeader } from "@/components/market";
+import { apiGet } from "@/lib/api";
 import { emitOpenDiagnostics } from "@/lib/events";
+import { useRemote } from "@/lib/useRemote";
 import { demoLeads, demoPerformers } from "@/lib/demoData";
 import { useTokens, tonal } from "@/lib/theme";
+import type { Lead } from "@/lib/types";
 
 const STEPS = [
   { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "9 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
@@ -32,31 +31,22 @@ const STEPS = [
   { icon: <WorkspacePremiumRoundedIcon />, title: "Кейс", text: "Подтверждённый результат пополняет портфолио исполнителя" },
 ];
 
-function matchesQuery(text: string, query: string): boolean {
-  return text.toLowerCase().includes(query.toLowerCase());
-}
-
 export default function MarketplacePage() {
   const tokens = useTokens();
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
 
-  const openLeads = React.useMemo(() => {
-    const active = demoLeads.filter((lead) => ["published", "matching", "awarded", "in_pilot"].includes(lead.status));
-    if (!query.trim()) return active;
-    return active.filter(
-      (lead) => matchesQuery(lead.title, query) || matchesQuery(lead.industry, query) || matchesQuery(lead.pain, query),
-    );
-  }, [query]);
+  // The customer cabinet is the source of truth for leads on the home page.
+  const leads = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/customer/leads", "decision_maker"), demoLeads);
 
-  const performers = React.useMemo(() => {
-    const sorted = [...demoPerformers].sort((a, b) => (b.capabilities.rating ?? 0) - (a.capabilities.rating ?? 0));
-    if (!query.trim()) return sorted;
-    return sorted.filter((p) => {
-      const haystack = `${p.display_name ?? ""} ${p.headline ?? ""} ${(p.capabilities.industries ?? []).join(" ")}`;
-      return matchesQuery(haystack, query);
-    });
-  }, [query]);
+  const openLeads = React.useMemo(
+    () => leads.data.filter((lead) => ["published", "matching", "awarded", "in_pilot"].includes(lead.status)),
+    [leads.data],
+  );
+
+  const performers = React.useMemo(
+    () => [...demoPerformers].sort((a, b) => (b.capabilities.rating ?? 0) - (a.capabilities.rating ?? 0)),
+    [],
+  );
 
   const scrollToCatalog = () => {
     document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -88,15 +78,6 @@ export default function MarketplacePage() {
             Смотреть каталог
           </Button>
         </Stack>
-
-        <TextField
-          fullWidth
-          placeholder="Поиск: отрасль, задача, исполнитель…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          sx={{ mt: 3, maxWidth: 560, "& .MuiOutlinedInput-root": { bgcolor: alpha(tokens.surface, 0.75) } }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon /></InputAdornment> } }}
-        />
       </Box>
 
       {/* How it works */}
@@ -147,18 +128,18 @@ export default function MarketplacePage() {
       <Box id="catalog">
         <SectionHeader
           title="Активные задачи"
-          subtitle={query.trim() ? `Найдено по запросу «${query}»: ${openLeads.length}` : "Задачи, опубликованные заказчиками и готовые к откликам"}
+          subtitle="Задачи, опубликованные заказчиками и готовые к откликам"
         />
         {openLeads.length === 0 ? (
           <Card variant="outlined">
             <CardContent sx={{ py: 4, textAlign: "center" }}>
-              <Typography color="text.secondary">Ничего не найдено. Попробуйте другой запрос или начните с AI-диагностики.</Typography>
+              <Typography color="text.secondary">Пока нет открытых задач — начните с AI-диагностики.</Typography>
             </CardContent>
           </Card>
         ) : (
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(3, 1fr)" } }}>
             {openLeads.map((lead) => (
-              <LeadCard key={lead.id} lead={lead} />
+              <LeadCard key={lead.id} lead={lead} onSelect={() => router.push("/customer")} />
             ))}
           </Box>
         )}
@@ -168,15 +149,10 @@ export default function MarketplacePage() {
         <SectionHeader
           title="Исполнители"
           subtitle="Рейтинг, верификация и подтверждённые кейсы — как в маркетплейсе услуг"
-          action={
-            <Button component={Link} href="/performer" variant="text" endIcon={<ArrowForwardRoundedIcon />} sx={{ display: { xs: "none", sm: "inline-flex" } }}>
-              Все исполнители
-            </Button>
-          }
         />
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(2, 1fr)" } }}>
           {performers.map((performer) => (
-            <PerformerCard key={performer.id} performer={performer} primaryLabel="Открыть подбор" onPrimary={() => router.push("/performer")} />
+            <PerformerCard key={performer.id} performer={performer} onOpen={() => router.push(`/profile/${performer.id}`)} />
           ))}
         </Box>
       </Box>

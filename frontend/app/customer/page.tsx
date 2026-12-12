@@ -26,8 +26,10 @@ import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
 import LockRoundedIcon from "@mui/icons-material/LockRounded";
 import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithChangesRounded";
 import AssignmentTurnedInRoundedIcon from "@mui/icons-material/AssignmentTurnedInRounded";
+import PersonSearchRoundedIcon from "@mui/icons-material/PersonSearchRounded";
 import { alpha, useTheme } from "@mui/material/styles";
 import { LeadCard, LeadStatusChip, SectionHeader, ToneChip } from "@/components/market";
+import { MatchingDialog } from "@/components/MatchingDialog";
 import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
 import { emitOpenDiagnostics, EV_LEAD_SAVED, onEvent, type EvLeadSavedDetail } from "@/lib/events";
@@ -39,6 +41,9 @@ import { contrastOn, tonal, useTokens } from "@/lib/theme";
 import type { Lead, Milestone, MilestoneStatus, Pilot } from "@/lib/types";
 
 type LeadFilter = "all" | "draft" | "open" | "pilot";
+
+/** Заявки, по которым есть смысл считать подборку: черновик сначала публикуют, закрытые — уже в пилоте. */
+const MATCHABLE_STATUSES: Lead["status"][] = ["published", "matching", "awarded"];
 
 const LEAD_FILTERS: { key: LeadFilter; label: string }[] = [
   { key: "all", label: "Все" },
@@ -61,6 +66,17 @@ export default function CustomerPage() {
   const milestones = React.useMemo(() => {
     const live = pilots.data.flatMap((pilot) => pilot.milestones ?? []);
     return live.length > 0 ? live : demoMilestones;
+  }, [pilots.data]);
+
+  const [matchingLead, setMatchingLead] = React.useState<Lead | null>(null);
+
+  // Назначение исполнителя = пилот по заявке: карта lead_id → пилот даёт чип «Исполнитель» на карточке.
+  const assignments = React.useMemo(() => {
+    const map = new Map<string, Pilot>();
+    pilots.data.forEach((pilot) => {
+      if (pilot.lead_id) map.set(String(pilot.lead_id), pilot);
+    });
+    return map;
   }, [pilots.data]);
 
   // Оптимистичные приёмки KPI: бэкенд подтверждает транш, но UI не должен ждать ответа.
@@ -205,22 +221,37 @@ export default function CustomerPage() {
             </Card>
           ) : (
             <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", xl: "repeat(3, 1fr)" } }}>
-              {filteredLeads.map((lead) => (
-                <LeadCard
-                  key={lead.id}
-                  lead={lead}
-                  onSelect={() => setDetailsId(lead.id)}
-                  action={
-                    lead.status === "draft" ? (
-                      <Box onClick={(event) => event.stopPropagation()}>
-                        <Button size="small" variant="contained" startIcon={<PublishedWithChangesRoundedIcon />} onClick={() => void publishLead(lead)}>
-                          Опубликовать
-                        </Button>
-                      </Box>
-                    ) : undefined
-                  }
-                />
-              ))}
+              {filteredLeads.map((lead) => {
+                const assignedPilot = assignments.get(String(lead.id)) ?? null;
+                return (
+                  <LeadCard
+                    key={lead.id}
+                    lead={lead}
+                    assignedTo={assignedPilot?.performer_name ?? null}
+                    onSelect={() => setDetailsId(lead.id)}
+                    action={
+                      lead.status === "draft" ? (
+                        <Box onClick={(event) => event.stopPropagation()}>
+                          <Button size="small" variant="contained" startIcon={<PublishedWithChangesRoundedIcon />} onClick={() => void publishLead(lead)}>
+                            Опубликовать
+                          </Button>
+                        </Box>
+                      ) : MATCHABLE_STATUSES.includes(lead.status) ? (
+                        <Box onClick={(event) => event.stopPropagation()}>
+                          <Button
+                            size="small"
+                            variant={assignedPilot ? "text" : "outlined"}
+                            startIcon={<PersonSearchRoundedIcon />}
+                            onClick={() => setMatchingLead(lead)}
+                          >
+                            {assignedPilot ? "Подборка" : "Подобрать"}
+                          </Button>
+                        </Box>
+                      ) : undefined
+                    }
+                  />
+                );
+              })}
             </Box>
           )}
         </Stack>
@@ -289,9 +320,29 @@ export default function CustomerPage() {
 
       <LeadDetailsDialog
         lead={detailsLead}
+        assignedTo={detailsLead ? (assignments.get(String(detailsLead.id))?.performer_name ?? null) : null}
         onClose={() => setDetailsId(null)}
         onSend={(lead) => void publishLead(lead)}
+        onMatch={(lead) => {
+          setDetailsId(null);
+          setMatchingLead(lead);
+        }}
       />
+
+      {matchingLead && (
+        <MatchingDialog
+          lead={matchingLead}
+          assigned={assignments.get(String(matchingLead.id)) ?? null}
+          onAssigned={(pilot) => {
+            pilots.upsertLocal(pilot);
+            leads.patchLocal(String(pilot.lead_id), { status: "awarded" });
+            setSnack(
+              `Исполнитель ${pilot.performer_name ?? ""} назначен: проект создан, бюджет заморожен в эскроу`,
+            );
+          }}
+          onClose={() => setMatchingLead(null)}
+        />
+      )}
 
       <Snackbar open={snack !== null} autoHideDuration={4000} onClose={() => setSnack(null)} message={snack ?? ""} anchorOrigin={{ vertical: "bottom", horizontal: "center" }} />
     </Stack>
@@ -303,7 +354,19 @@ function asText(value: unknown): string {
 }
 
 /** Заявка ЛПР: черновик из AI-диагностики или уже опубликованная задача. */
-function LeadDetailsDialog({ lead, onClose, onSend }: { lead: Lead | null; onClose: () => void; onSend: (lead: Lead) => void }) {
+function LeadDetailsDialog({
+  lead,
+  assignedTo,
+  onClose,
+  onSend,
+  onMatch,
+}: {
+  lead: Lead | null;
+  assignedTo: string | null;
+  onClose: () => void;
+  onSend: (lead: Lead) => void;
+  onMatch: (lead: Lead) => void;
+}) {
   const tokens = useTokens();
   const technologies = React.useMemo(() => readTechnologies(lead?.diagnostic_profile), [lead]);
   const profile = lead?.diagnostic_profile ?? {};
@@ -322,6 +385,7 @@ function LeadDetailsDialog({ lead, onClose, onSend }: { lead: Lead | null; onClo
               <LeadStatusChip status={lead.status} />
               <Chip size="small" variant="outlined" label={lead.industry} sx={{ borderRadius: "10px" }} />
               <Chip size="small" label={`Бюджет ${money(lead.budget)}`} sx={{ bgcolor: tonal(tokens.primary, 0.12), color: tokens.primary, fontWeight: 600 }} />
+              {assignedTo && <ToneChip tone="success" label={`Исполнитель: ${assignedTo}`} />}
             </Stack>
 
             {(role || goal) && (
@@ -410,6 +474,11 @@ function LeadDetailsDialog({ lead, onClose, onSend }: { lead: Lead | null; onClo
             }}
           >
             Отправить заявку
+          </Button>
+        )}
+        {lead && lead.status !== "draft" && MATCHABLE_STATUSES.includes(lead.status) && (
+          <Button variant="contained" startIcon={<PersonSearchRoundedIcon />} onClick={() => onMatch(lead)}>
+            Подобрать исполнителей
           </Button>
         )}
       </DialogActions>

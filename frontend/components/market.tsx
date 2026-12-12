@@ -72,9 +72,11 @@ interface LeadCardProps {
   action?: React.ReactNode;
   onSelect?: () => void;
   selected?: boolean;
+  /** Имя организации исполнителя, если по заявке уже создан пилот. */
+  assignedTo?: string | null;
 }
 
-export function LeadCard({ lead, action, onSelect, selected }: LeadCardProps) {
+export function LeadCard({ lead, action, onSelect, selected, assignedTo }: LeadCardProps) {
   const tokens = useTokens();
   return (
     <Card
@@ -104,6 +106,14 @@ export function LeadCard({ lead, action, onSelect, selected }: LeadCardProps) {
         <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3, mb: 0.75 }}>
           {lead.title}
         </Typography>
+        {assignedTo && (
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mb: 1 }}>
+            <PersonRoundedIcon fontSize="small" sx={{ color: tokens.success }} />
+            <Typography variant="caption" sx={{ fontWeight: 600, color: tokens.success }}>
+              Исполнитель: {assignedTo}
+            </Typography>
+          </Stack>
+        )}
         <Typography
           variant="body2"
           color="text.secondary"
@@ -148,14 +158,27 @@ interface PerformerCardProps {
   matchHint?: string;
   onPrimary?: () => void;
   primaryLabel?: string;
+  /** Makes the whole card clickable (e.g. to open the public performer profile). */
+  onOpen?: () => void;
 }
 
-export function PerformerCard({ performer, matchScore, matchHint, onPrimary, primaryLabel = "Профиль" }: PerformerCardProps) {
+export function PerformerCard({ performer, matchScore, matchHint, onPrimary, primaryLabel = "Профиль", onOpen }: PerformerCardProps) {
   const tokens = useTokens();
   const caps = performer.capabilities;
   const name = performer.display_name ?? "Исполнитель";
   return (
-    <Card variant="outlined" sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
+    <Card
+      variant="outlined"
+      onClick={onOpen}
+      sx={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        cursor: onOpen ? "pointer" : "default",
+        transition: "border-color .15s ease, transform .15s ease",
+        "&:hover": onOpen ? { transform: "translateY(-2px)", borderColor: alpha(tokens.primary, 0.5) } : undefined,
+      }}
+    >
       <CardContent sx={{ flex: 1, p: 2.5, "&:last-child": { pb: 2.5 } }}>
         <Stack direction="row" spacing={1.5} sx={{alignItems: "flex-start",  mb: 1.5 }}>
           <Box
@@ -240,9 +263,11 @@ export function PerformerCard({ performer, matchScore, matchHint, onPrimary, pri
               ответ за ~{caps.response_hours ?? "—"} ч
             </Typography>
           </Stack>
-          <Button size="small" variant="contained" onClick={onPrimary} disabled={!onPrimary} sx={{ flexShrink: 0 }}>
-            {primaryLabel}
-          </Button>
+          {onPrimary && (
+            <Button size="small" variant="contained" onClick={onPrimary} sx={{ flexShrink: 0 }}>
+              {primaryLabel}
+            </Button>
+          )}
         </Stack>
       </CardContent>
     </Card>

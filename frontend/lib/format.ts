@@ -71,6 +71,7 @@ export const LEAD_STATUS: Record<LeadStatus, StatusMeta> = {
 
 export const PILOT_STATUS: Record<PilotStatus, StatusMeta> = {
   roadmap_pending: { label: "Дорожная карта", tone: "neutral" },
+  sandbox_ready: { label: "Готов к пилоту", tone: "info" },
   in_pilot: { label: "Пилот идёт", tone: "warning" },
   kpi_review: { label: "Приёмка KPI", tone: "primary" },
   completed: { label: "Завершён", tone: "success" },

@@ -116,33 +116,100 @@ export interface ReviewTerms {
   [key: string]: unknown;
 }
 
+export type WeightsProfile = "balanced" | "cheap" | "fast" | "quality";
+
+/** Полоса совместимости из калибратора движка v2. */
+export type MatchBand = "high" | "medium" | "low";
+
+/** Вклад одного компонента скоринга: `contribution = weight · raw`. */
+export interface MatchingComponent {
+  key: string;
+  raw: number;
+  weight: number;
+  contribution: number;
+  details: string[];
+}
+
+/** Кейс исполнителя, на который ссылается объяснение подборки. */
+export interface MatchingEvidenceCase {
+  id: string;
+  industry: string;
+  task: string;
+  department: string | null;
+  implementation_cost_rub: number | null;
+  duration_days: number | null;
+  real_verification_status: string | null;
+}
+
+export interface MatchingCandidate {
+  id: string;
+  performer_profile_id: string | null;
+  mentor_mentee_link_id: string | null;
+  score: number;
+  /** Совместимость 0..100 для бейджа в UI. */
+  fit: number;
+  band: MatchBand | string;
+  /** Уверенность 0..1: сколько полей заявки заполнено. */
+  confidence: number;
+  rationale: string;
+  components: MatchingComponent[];
+  warnings: string[];
+  pros: string[];
+  cons: string[];
+  counterfactuals: string[];
+  tags: string[];
+  evidence_case_ids: string[];
+  meta: Record<string, unknown>;
+  rank: number;
+  performer_name: string | null;
+  team: TeamMember[];
+  cases: MatchingEvidenceCase[];
+}
+
+/** Кандидат, отсечённый жёстким фильтром: в ранжирование не попадает. */
+export interface RejectedCandidate {
+  performer_profile_id: string | null;
+  mentor_mentee_link_id: string | null;
+  name: string;
+  filter_code: string;
+  filter_detail: string;
+  would_score: number | null;
+}
+
+export interface MatchingStage {
+  name: string;
+  ms: number;
+  counts: Record<string, number>;
+}
+
+export interface MatchingSelfCheck {
+  passed: string[];
+  failed: string[];
+}
+
+/** Трасса прогона: версии, этапы конвейера и самопроверка объяснений. */
+export interface MatchingRun {
+  lead_snapshot_hash?: string;
+  dataset_version?: string;
+  algorithm_version?: string;
+  weights_profile?: string;
+  stages?: MatchingStage[];
+  stats?: Record<string, unknown>;
+  self_check?: MatchingSelfCheck;
+}
+
 export interface Matching {
   id: string;
   lead_id: string;
   status: string;
   generated_at: string | null;
-  created_at: string;
-}
-
-export interface MatchingCandidate {
-  id: string;
-  matching_id: string;
-  performer_profile_id: string | null;
-  mentor_mentee_link_id: string | null;
-  score: number | string;
-  rationale: string;
-  meta: CandidateMeta;
-  rank: number;
-  created_at: string;
-}
-
-export interface CandidateMeta {
-  matched_industries?: string[];
-  budget_ok?: boolean;
-  verified_cases?: number;
-  mentor_mentee_available?: boolean;
-  rule_scores?: Record<string, number>;
-  [key: string]: unknown;
+  lead_snapshot_hash?: string | null;
+  dataset_version?: string | null;
+  algorithm_version?: string | null;
+  weights_profile?: string | null;
+  run?: MatchingRun;
+  rejected: RejectedCandidate[];
+  candidates: MatchingCandidate[];
 }
 
 export interface PortfolioCase {
@@ -156,6 +223,17 @@ export interface PortfolioCase {
   mentor_user_id: string | null;
   mentee_user_id: string | null;
   confirmed_at: string | null;
+  created_at: string;
+}
+
+export interface Review {
+  id: string;
+  performer_profile_id: string;
+  author_name: string;
+  author_company?: string;
+  rating: number;
+  text: string;
+  project?: string;
   created_at: string;
 }
 
@@ -173,10 +251,15 @@ export interface Pilot {
   escrow?: EscrowAccount | null;
   ledger?: unknown[];
   created_at: string;
+  /** Денормализовано шлюзом: карточка проекта показывает заявку и назначенного исполнителя. */
+  performer_name?: string | null;
+  lead_title?: string | null;
+  industry?: string | null;
 }
 
 export type PilotStatus =
   | "roadmap_pending"
+  | "sandbox_ready"
   | "in_pilot"
   | "kpi_review"
   | "completed"

@@ -130,9 +130,16 @@ create table if not exists matchings (
   lead_id uuid not null references leads(id) on delete cascade,
   status text not null default 'active',
   generated_at timestamptz,
+  lead_snapshot_hash text,
+  dataset_version text,
+  algorithm_version text not null default 'rule-hybrid-v2',
+  weights_profile text not null default 'balanced',
+  run jsonb not null default '{}',
+  rejected jsonb not null default '[]',
   created_at timestamptz not null default now(),
   is_deleted boolean not null default false
 );
+create index if not exists ix_matchings_lead_snapshot_hash on matchings (lead_snapshot_hash);
 
 create table if not exists matching_candidates (
   id uuid primary key default gen_random_uuid(),
@@ -140,7 +147,17 @@ create table if not exists matching_candidates (
   performer_profile_id uuid references performer_profiles(id) on delete cascade,
   mentor_mentee_link_id uuid references mentor_mentee_links(id) on delete cascade,
   score numeric(5,3) not null default 0,
+  fit int not null default 0,
+  band text not null default 'low',
+  confidence numeric(5,4) not null default 0,
   rationale text not null default '',
+  components jsonb not null default '[]',
+  warnings jsonb not null default '[]',
+  pros jsonb not null default '[]',
+  cons jsonb not null default '[]',
+  counterfactuals jsonb not null default '[]',
+  tags jsonb not null default '[]',
+  evidence_case_ids jsonb not null default '[]',
   meta jsonb not null default '{}',
   rank int not null default 0,
   created_at timestamptz not null default now()
@@ -209,7 +226,8 @@ create table if not exists milestones (
 create table if not exists portfolio_cases (
   id uuid primary key default gen_random_uuid(),
   performer_profile_id uuid not null references performer_profiles(id) on delete cascade,
-  pilot_id uuid not null references pilots(id) on delete cascade,
+  -- nullable: reference/portfolio cases may exist without a pilot
+  pilot_id uuid references pilots(id) on delete cascade,
   milestone_id uuid references milestones(id) on delete set null,
   industry text not null,
   task text not null,
@@ -218,6 +236,15 @@ create table if not exists portfolio_cases (
   mentor_user_id uuid references users(id) on delete set null,
   mentee_user_id uuid references users(id) on delete set null,
   confirmed_at timestamptz,
+  department text,
+  delivered_systems jsonb not null default '[]',
+  metrics jsonb not null default '[]',
+  before_state text,
+  after_state text,
+  implementation_cost_rub numeric(14,2),
+  duration_days int,
+  finished_at timestamptz,
+  real_verification_status text,
   created_at timestamptz not null default now(),
   is_deleted boolean not null default false
 );

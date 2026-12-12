@@ -9,3 +9,6 @@ alembic>=1.14,<2
 pydantic>=2.10,<3
 pydantic-settings>=2.6,<3
 httpx>=0.27,<1
+
+# Character n-gram TF-IDF for the semantic component (no model files, on-prem).
+scikit-learn>=1.5,<2

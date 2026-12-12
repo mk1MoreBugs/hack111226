@@ -14,6 +14,7 @@ import {
   DialogTitle,
   Divider,
   InputAdornment,
+  LinearProgress,
   MenuItem,
   Snackbar,
   Stack,
@@ -25,8 +26,7 @@ import {
   Tooltip,
   Typography,
   useMediaQuery,
-} from "@mui/material";
-import { alpha, useTheme } from "@mui/material/styles";
+} from "@mui/material";import { alpha, useTheme } from "@mui/material/styles";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import SendRoundedIcon from "@mui/icons-material/SendRounded";
 import WorkspacePremiumRoundedIcon from "@mui/icons-material/WorkspacePremiumRounded";
@@ -35,11 +35,11 @@ import GroupRoundedIcon from "@mui/icons-material/GroupRounded";
 import { LeadCard, SectionHeader, ToneChip } from "@/components/market";
 import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
-import { demoLeads, demoPerformers, demoPortfolioCases } from "@/lib/demoData";
-import { dateTime, formatKpiValue, money, relativeTime, statusMeta, PROPOSAL_STATUS } from "@/lib/format";
+import { demoLeads, demoPerformers, demoPortfolioCases, demoProjects } from "@/lib/demoData";
+import { dateTime, formatKpiValue, money, relativeTime, statusMeta, MILESTONE_STATUS, PILOT_STATUS, PROPOSAL_STATUS } from "@/lib/format";
 import { tonal, useTokens } from "@/lib/theme";
 import { SEED } from "@/lib/constants";
-import type { Lead, PerformerCapabilities, PortfolioCase, Proposal } from "@/lib/types";
+import type { Lead, PerformerCapabilities, Pilot, PortfolioCase, Proposal } from "@/lib/types";
 
 type SortKey = "relevance" | "budget" | "fresh";
 
@@ -96,6 +96,8 @@ export default function PerformerPage() {
   // Шлюз отдаёт исполнителю только опубликованные заявки.
   const leadsTable = useRemote<Lead>(() => apiGet<Lead[]>("/api/v1/performer/leads", "performer"), demoLeads);
   const portfolioTable = useRemote<PortfolioCase>(() => apiGet<PortfolioCase[]>("/api/v1/performer/portfolio", "performer"), demoPortfolioCases);
+  // Проекты появляются, когда заказчик назначил исполнителя из подборки.
+  const projectsTable = useRemote<Pilot>(() => apiGet<Pilot[]>("/api/v1/performer/projects", "performer"), demoProjects);
 
   // Demo identity: this cabinet acts as perf-01 (verified, mentor_mentee capable).
   const caps: PerformerCapabilities =
@@ -183,14 +185,11 @@ export default function PerformerPage() {
 
   return (
     <Stack spacing={2.5}>
-      <Alert severity="info" variant="outlined" sx={{ borderRadius: 3 }}>
-        Демо-режим: вы входите как верифицированный исполнитель «Андрей Мельников». Релевантность считается по весам движка подбора.
-      </Alert>
-
       <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
         <Tabs value={tab} onChange={(_e, v: number) => setTab(v)} variant={isSmall ? "scrollable" : "standard"} scrollButtons="auto">
           <Tab label={`Лента задач (${feed.length})`} />
           <Tab label={`Мои отклики (${proposals.length})`} />
+          <Tab label={`Мои проекты (${projectsTable.data.length})`} />
           <Tab label="Портфолио" />
         </Tabs>
       </Box>
@@ -325,8 +324,33 @@ export default function PerformerPage() {
         </Stack>
       )}
 
-      {/* Portfolio tab */}
+      {/* Projects tab: пилоты, где заказчик назначил исполнителем вас */}
       {tab === 2 && (
+        <Stack spacing={2}>
+          <SectionHeader
+            title="Мои проекты"
+            subtitle="Заявки, по которым заказчик назначил вас исполнителем: этапы, транши и эскроу"
+          />
+          {projectsTable.data.length === 0 ? (
+            <Card variant="outlined">
+              <CardContent sx={{ py: 4, textAlign: "center" }}>
+                <Typography color="text.secondary">
+                  Пока нет назначений. Откликайтесь на задачи в ленте — заказчик может назначить вас из подборки.
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : (
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" } }}>
+              {projectsTable.data.map((pilot) => (
+                <ProjectCard key={pilot.id} pilot={pilot} />
+              ))}
+            </Box>
+          )}
+        </Stack>
+      )}
+
+      {/* Portfolio tab */}
+      {tab === 3 && (
         <Stack spacing={2}>
           <SectionHeader title="Портфолио" subtitle="Кейсы с подтверждёнными заказчиком KPI — они поднимают вас в подборке" />
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
@@ -455,3 +479,80 @@ const DEMO_PROPOSALS: Proposal[] = [
     created_at: new Date(Date.now() - 6 * 86_400_000).toISOString(),
   },
 ];
+/** Карточка назначенного проекта: статус пилота, прогресс траншей и этапы дорожной карты. */
+function ProjectCard({ pilot }: { pilot: Pilot }) {
+  const tokens = useTokens();
+  const meta = statusMeta(PILOT_STATUS, pilot.status);
+  const milestones = pilot.milestones ?? [];
+  const released = milestones.filter((m) => m.status === "released").length;
+  const progress = milestones.length > 0 ? (released / milestones.length) * 100 : 0;
+  const held = Number(pilot.escrow?.balance_held ?? 0);
+
+  return (
+    <Card variant="outlined">
+      <CardContent sx={{ p: 2.5 }}>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 0.75, mb: 1 }}>
+          <ToneChip tone={meta.tone} label={meta.label} />
+          {pilot.industry && <Chip size="small" variant="outlined" label={pilot.industry} sx={{ borderRadius: "10px" }} />}
+          <Box sx={{ flex: 1 }} />
+          <Typography variant="caption" color="text.secondary">
+            назначен {relativeTime(pilot.created_at)}
+          </Typography>
+        </Stack>
+
+        <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+          {pilot.lead_title ?? `Задача ${pilot.lead_id}`}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          бюджет {money(pilot.budget)} · в эскроу {money(held)} · траншей закрыто {released} из {milestones.length}
+        </Typography>
+
+        <LinearProgress
+          variant="determinate"
+          value={progress}
+          aria-label={`Прогресс по траншам проекта ${pilot.lead_title ?? pilot.lead_id}`}
+          sx={{ mt: 1.5, mb: 1.5 }}
+        />
+
+        <Stack spacing={1}>
+          {milestones.map((milestone) => {
+            const milestoneMeta = statusMeta(MILESTONE_STATUS, milestone.status);
+            const isReleased = milestone.status === "released";
+            return (
+              <Stack key={milestone.id} direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                <Box
+                  sx={{
+                    width: 24,
+                    height: 24,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    fontSize: 12,
+                    fontWeight: 700,
+                    flexShrink: 0,
+                    bgcolor: isReleased ? tonal(tokens.success, 0.18) : tokens.surfaceContainerHigh,
+                    color: isReleased ? tokens.success : tokens.textSecondary,
+                  }}
+                >
+                  {milestone.seq}
+                </Box>
+                <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+                  {milestone.name}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {money(milestone.tranche_amount)}
+                </Typography>
+                <ToneChip tone={milestoneMeta.tone} label={milestoneMeta.label} />
+              </Stack>
+            );
+          })}
+          {milestones.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              Дорожная карта ещё формируется — этапы появятся после старта пилота.
+            </Typography>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}

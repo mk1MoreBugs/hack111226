@@ -13,10 +13,18 @@ from app.modules.matching.schemas import (
     ProposalRead,
 )
 from app.modules.matching.service import MatchingService, get_matching_service
+from app.modules.pilots_escrow.schemas import PilotRead
+from app.modules.pilots_escrow.service import PilotsEscrowService, get_pilots_escrow_service
 from app.modules.sandbox.schemas import RunSubmit, SandboxRunRead, SandboxValidationRead
 from app.modules.sandbox.service import SandboxService, get_sandbox_service
 
 router = APIRouter(prefix="/performer", tags=["performer"])
+
+
+@router.get("/projects", response_model=list[PilotRead])
+async def list_projects(service: PilotsEscrowService = Depends(get_pilots_escrow_service)):
+    """Текущие проекты исполнителя: заявки, по которым заказчик его назначил."""
+    return await service.list_projects()
 
 
 @router.get("/leads", response_model=list[LeadRead])

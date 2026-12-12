@@ -4,7 +4,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.pilots_escrow.models import Dispute, EscrowAccount, EscrowLedger, Milestone, Pilot
+from app.core.models import OrganizationMember, PerformerProfile
+from app.modules.pilots_escrow.models import (
+    Dispute,
+    EscrowAccount,
+    EscrowLedger,
+    Milestone,
+    Pilot,
+)
 
 
 class PilotsEscrowRepository:
@@ -43,6 +50,39 @@ class PilotsEscrowRepository:
             .where(Pilot.id == pilot_id, Pilot.is_deleted.is_(False))
         )
         return result.scalar_one_or_none()
+
+    async def get_pilot_by_lead(self, lead_id: uuid.UUID) -> Pilot | None:
+        result = await self.session.execute(
+            select(Pilot).where(Pilot.lead_id == lead_id, Pilot.is_deleted.is_(False))
+        )
+        return result.scalars().first()
+
+    async def list_pilots_by_profile(self, performer_profile_id: uuid.UUID) -> list[Pilot]:
+        result = await self.session.execute(
+            select(Pilot)
+            .options(selectinload(Pilot.milestones))
+            .where(
+                Pilot.performer_profile_id == performer_profile_id,
+                Pilot.is_deleted.is_(False),
+            )
+            .order_by(Pilot.created_at.desc())
+        )
+        return list(result.scalars())
+
+    async def get_profile_by_user(self, user_id: uuid.UUID) -> PerformerProfile | None:
+        """Профиль исполнителя, к организации которого привязан пользователь."""
+        result = await self.session.execute(
+            select(PerformerProfile)
+            .join(
+                OrganizationMember,
+                OrganizationMember.organization_id == PerformerProfile.organization_id,
+            )
+            .where(
+                OrganizationMember.user_id == user_id,
+                PerformerProfile.is_deleted.is_(False),
+            )
+        )
+        return result.scalars().first()
 
     async def get_milestone(self, milestone_id: uuid.UUID) -> Milestone | None:
         return await self.session.get(Milestone, milestone_id)

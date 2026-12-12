@@ -2,13 +2,12 @@ import uuid
 from decimal import Decimal
 
 from fastapi import Depends
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.di import make_roadmap_builder
-from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from app.core.events import Event
-from app.core.models import User
+from app.core.models import MentorMenteeLink, Organization, PerformerProfile, User
 from app.core.outbox import Outbox
 from app.core.security import get_current_user
 from app.db.session import get_outbox, get_session
@@ -26,6 +25,7 @@ from app.modules.pilots_escrow.domain.events import (
 from app.modules.pilots_escrow.models import Dispute, EscrowAccount, EscrowLedger, Milestone, Pilot
 from app.modules.pilots_escrow.repository import PilotsEscrowRepository
 from app.modules.pilots_escrow.schemas import (
+    AssignRequest,
     ConfirmKpi,
     DisputeCreate,
     DisputeRead,
@@ -41,6 +41,10 @@ from app.modules.roadmap.domain.ports import RoadmapBuilderPort
 
 def _money(value: Decimal | float) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"))
+
+
+# Назначать исполнителя имеет смысл только по опубликованной заявке: черновик ещё не видят.
+ASSIGNABLE_LEAD_STATUSES = ("published", "matching")
 
 
 class PilotsEscrowService:
@@ -60,6 +64,7 @@ class PilotsEscrowService:
     async def _compose_pilot(self, pilot: Pilot) -> PilotRead:
         escrow = await self.repo.get_escrow_by_pilot(pilot.id)
         ledger = await self.repo.list_ledger(escrow.id) if escrow else []
+        lead = await self.session.get(Lead, pilot.lead_id)
         return PilotRead(
             id=pilot.id,
             lead_id=pilot.lead_id,
@@ -73,7 +78,17 @@ class PilotsEscrowService:
             escrow=EscrowAccountRead.model_validate(escrow) if escrow else None,
             ledger=[LedgerEntryRead.model_validate(e) for e in ledger],
             created_at=pilot.created_at,
+            performer_name=await self._performer_name(pilot.performer_profile_id),
+            lead_title=lead.title if lead else None,
+            industry=lead.industry if lead else None,
         )
+
+    async def _performer_name(self, performer_profile_id: uuid.UUID) -> str | None:
+        profile = await self.session.get(PerformerProfile, performer_profile_id)
+        if profile is None:
+            return None
+        organization = await self.session.get(Organization, profile.organization_id)
+        return organization.name if organization else None
 
     async def create_pilot(self, lead_id: uuid.UUID, payload: PilotCreate) -> PilotRead:
         lead = await self.session.get(Lead, lead_id)
@@ -82,18 +97,77 @@ class PilotsEscrowService:
         proposal = await self.session.get(Proposal, payload.proposal_id)
         if proposal is None or proposal.lead_id != lead_id:
             raise NotFoundError("Отклик не найден для этой заявки")
+        await self._ensure_no_pilot(lead_id)
 
-        existing = await self.session.execute(select(Pilot).where(Pilot.lead_id == lead_id))
-        if existing.scalar_one_or_none() is not None:
-            raise ConflictError("Пилот по этой заявке уже создан")
+        pilot = await self._start_pilot(
+            lead,
+            performer_profile_id=proposal.performer_profile_id,
+            mentor_mentee_link_id=proposal.mentor_mentee_link_id,
+            proposal_id=proposal.id,
+        )
+        return await self._finish_pilot(pilot)
 
+    async def assign_performer(self, lead_id: uuid.UUID, payload: AssignRequest) -> PilotRead:
+        """ЛПР назначает исполнителя прямо из подборки — без отклика со стороны исполнителя."""
+        lead = await self.session.get(Lead, lead_id)
+        if lead is None:
+            raise NotFoundError("Заявка не найдена")
+        if lead.customer_user_id != self.user.id:
+            raise PermissionDeniedError("Нет доступа к этой заявке")
+        if lead.status not in ASSIGNABLE_LEAD_STATUSES:
+            raise ConflictError("Назначить исполнителя можно только по опубликованной заявке")
+        await self._ensure_no_pilot(lead.id)
+
+        profile = await self.session.get(PerformerProfile, payload.performer_profile_id)
+        if profile is None or profile.is_deleted:
+            raise NotFoundError("Исполнитель не найден")
+        if payload.mentor_mentee_link_id is not None:
+            link = await self.session.get(MentorMenteeLink, payload.mentor_mentee_link_id)
+            if link is None:
+                raise NotFoundError("Связка «Наставник + Стажёр» не найдена")
+
+        pilot = await self._start_pilot(
+            lead,
+            performer_profile_id=profile.id,
+            mentor_mentee_link_id=payload.mentor_mentee_link_id,
+            proposal_id=None,
+        )
+        return await self._finish_pilot(pilot)
+
+    async def _finish_pilot(self, pilot: Pilot) -> PilotRead:
+        """Фиксирует пилот и читает его заново: после commit связи истекли.
+
+        Ленивая загрузка `milestones` внутри async-сессии падает, поэтому пилот читается
+        через репозиторий с `selectinload`.
+        """
+        pilot_id = pilot.id
+        await self.session.commit()
+        await self.outbox.dispatch()
+        reloaded = await self.repo.get_pilot(pilot_id)
+        if reloaded is None:
+            raise NotFoundError("Пилот не найден")
+        return await self._compose_pilot(reloaded)
+
+    async def _ensure_no_pilot(self, lead_id: uuid.UUID) -> None:
+        if await self.repo.get_pilot_by_lead(lead_id) is not None:
+            raise ConflictError("Исполнитель по этой заявке уже назначен")
+
+    async def _start_pilot(
+        self,
+        lead: Lead,
+        *,
+        performer_profile_id: uuid.UUID,
+        mentor_mentee_link_id: uuid.UUID | None,
+        proposal_id: uuid.UUID | None,
+    ) -> Pilot:
+        """Общий путь пилота: дорожная карта, эскроу и события — и для отклика, и для назначения."""
         budget = _money(lead.budget)
         pilot = await self.repo.create_pilot(
             Pilot(
                 lead_id=lead.id,
-                proposal_id=proposal.id,
-                performer_profile_id=proposal.performer_profile_id,
-                mentor_mentee_link_id=proposal.mentor_mentee_link_id,
+                proposal_id=proposal_id,
+                performer_profile_id=performer_profile_id,
+                mentor_mentee_link_id=mentor_mentee_link_id,
                 status="roadmap_pending",
                 budget=budget,
                 roadmap_snapshot={},
@@ -160,8 +234,8 @@ class PilotsEscrowService:
                 actor_user_id=self.user.id,
                 payload={
                     "pilot_id": str(pilot.id),
-                    "proposal_id": str(proposal.id),
-                    "performer_profile_id": str(proposal.performer_profile_id),
+                    "proposal_id": str(proposal_id) if proposal_id else None,
+                    "performer_profile_id": str(performer_profile_id),
                 },
             )
         )
@@ -187,10 +261,7 @@ class PilotsEscrowService:
                 payload={"escrow_account_id": str(escrow.id), "amount": float(budget)},
             )
         )
-
-        await self.session.commit()
-        await self.outbox.dispatch()
-        return await self._compose_pilot(pilot)
+        return pilot
 
     async def get_pilot(self, pilot_id: uuid.UUID) -> PilotRead:
         pilot = await self.repo.get_pilot(pilot_id)
@@ -435,6 +506,14 @@ class PilotsEscrowService:
     async def list_pilots(self) -> list[PilotRead]:
         """Все пилоты, включая завершённые — для кабинета ЛПР."""
         pilots = await self.repo.list_pilots()
+        return [await self._compose_pilot(p) for p in pilots]
+
+    async def list_projects(self) -> list[PilotRead]:
+        """Проекты исполнителя: пилоты, где он назначен по заявке заказчика."""
+        profile = await self.repo.get_profile_by_user(self.user.id)
+        if profile is None:
+            return []
+        pilots = await self.repo.list_pilots_by_profile(profile.id)
         return [await self._compose_pilot(p) for p in pilots]
 
     async def list_disputes(self, status: str | None = None) -> list[DisputeRead]:

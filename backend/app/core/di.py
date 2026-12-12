@@ -5,7 +5,8 @@ from app.modules.diagnostic.infra.stub import StubDiagnosticAgent
 from app.modules.learning.domain.ports import LearningRecommendationPort
 from app.modules.learning.infra.stub import StubLearningRecommender
 from app.modules.matching.domain.ports import MatchingEnginePort, ReputationPort
-from app.modules.matching.infra.stub import RuleBasedMatching, StubReputation
+from app.modules.matching.infra.engine import RuleHybridEngine
+from app.modules.matching.infra.stub import StubReputation
 from app.modules.roadmap.domain.ports import RoadmapBuilderPort
 from app.modules.roadmap.infra.stub import TemplateRoadmapBuilder
 
@@ -25,7 +26,7 @@ def make_diagnostic_agent() -> DiagnosticAgentPort:
 
 
 def make_matching_engine() -> MatchingEnginePort:
-    return RuleBasedMatching()
+    return RuleHybridEngine()
 
 
 def make_reputation() -> ReputationPort:

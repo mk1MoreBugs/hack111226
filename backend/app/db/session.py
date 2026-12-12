@@ -7,9 +7,7 @@ from app.core.outbox import Outbox, outbox_var
 
 # Пуллеры PgBouncer не поддерживают session-level prepared statements,
 # поэтому при подключении через них кэш подготовленных выражений отключаем.
-_connect_args = (
-    {"statement_cache_size": 0} if ".pooler." in settings.database_url else {}
-)
+_connect_args = {"statement_cache_size": 0} if ".pooler." in settings.database_url else {}
 
 engine = create_async_engine(
     settings.database_url,

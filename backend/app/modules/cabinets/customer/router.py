@@ -11,9 +11,10 @@ from app.modules.diagnostic.schemas import (
     LeadUpdate,
 )
 from app.modules.diagnostic.service import DiagnosticService, get_diagnostic_service
-from app.modules.matching.schemas import MatchingRead
+from app.modules.matching.schemas import MatchingGenerateRequest, MatchingRead
 from app.modules.matching.service import MatchingService, get_matching_service
 from app.modules.pilots_escrow.schemas import (
+    AssignRequest,
     ConfirmKpi,
     DisputeCreate,
     DisputeRead,
@@ -98,9 +99,11 @@ async def publish_lead(
 
 @router.post("/leads/{lead_id}/matchings", response_model=MatchingRead, status_code=201)
 async def generate_matching(
-    lead_id: uuid.UUID, service: MatchingService = Depends(get_matching_service)
+    lead_id: uuid.UUID,
+    payload: MatchingGenerateRequest,
+    service: MatchingService = Depends(get_matching_service),
 ):
-    return await service.generate_matching(lead_id)
+    return await service.generate_matching(lead_id, payload)
 
 
 @router.get("/matchings/{matching_id}", response_model=MatchingRead)
@@ -108,6 +111,16 @@ async def get_matching(
     matching_id: uuid.UUID, service: MatchingService = Depends(get_matching_service)
 ):
     return await service.get_matching(matching_id)
+
+
+@router.post("/leads/{lead_id}/assign", response_model=PilotRead, status_code=201)
+async def assign_performer(
+    lead_id: uuid.UUID,
+    payload: AssignRequest,
+    service: PilotsEscrowService = Depends(get_pilots_escrow_service),
+):
+    """Назначение исполнителя из подборки: создаёт пилот по заявке без отклика."""
+    return await service.assign_performer(lead_id, payload)
 
 
 @router.post("/leads/{lead_id}/pilot", response_model=PilotRead, status_code=201)
