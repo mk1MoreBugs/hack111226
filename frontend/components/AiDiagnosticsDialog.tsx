@@ -34,6 +34,7 @@ import {
   applyDiagnosticSummary,
   buildDiagnosticResult,
   DIAGNOSTIC_QUESTIONS,
+  MAX_ANSWER_CHARS,
   type DiagnosticAnswers,
   type DiagnosticResult,
 } from "@/lib/diagnostics";
@@ -291,7 +292,8 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект, суммаризирую ТЗ
+                Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект,
+                суммаризирую ТЗ. Модель отвечает четырьмя запросами — это может занять до минуты.
               </Typography>
             </Stack>
           )}
@@ -434,6 +436,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                   }}
                   placeholder={question.placeholder}
                   slotProps={{
+                    htmlInput: { maxLength: MAX_ANSWER_CHARS },
                     input: {
                       endAdornment: (
                         <InputAdornment position="end" sx={{ mb: "2px" }}>

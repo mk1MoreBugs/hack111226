@@ -110,6 +110,34 @@ async def test_llm_summary_replaces_tz_and_technologies(api_client: AsyncClient,
 
 
 @pytest.mark.asyncio
+async def test_long_free_form_answer_still_goes_to_llm(api_client: AsyncClient, api_data: dict):
+    """Свободный ответ на 3000+ символов — валидный ввод, а не повод уйти в фолбэк."""
+    long_answer = "Мир сложнее, чем кажется. " * 120
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.read().decode()
+        assert long_answer.strip()[:50] in body
+        if "описать ожидаемый эффект" in body:
+            return _completion("Эффект: меньше рутины.")
+        if "доля KPI в приёмке" in body:
+            return _completion('[{"name": "Время на операцию", "target": 20, "unit": "мин"}]')
+        if "1–3 ИИ-технологии" in body:
+            return _completion('[{"name": "LLM-ассистент", "why": "Снимает рутину."}]')
+        return _completion("Черновик ТЗ для пилота.")
+
+    _override_summarizer(handler)
+
+    response = await api_client.post(
+        SUMMARY_URL,
+        json={**ANSWERS, "extra": long_answer},
+        headers={"X-User-Id": str(api_data["owner_id"])},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["source"] == "llm"
+
+
+@pytest.mark.asyncio
 async def test_llm_failure_falls_back_to_stub_scheme(api_client: AsyncClient, api_data: dict):
     """Ответ не 2xx или нет ключа: шлюз отдаёт пустые поля, фронт идёт по старой схеме."""
     calls: list[str] = []

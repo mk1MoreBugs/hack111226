@@ -20,6 +20,9 @@ export type QuestionKey =
 
 export type DiagnosticAnswers = Partial<Record<QuestionKey, string>>;
 
+/** Максимум символов в свободном ответе ЛПР: совпадает с `max_length` схем шлюза. */
+export const MAX_ANSWER_CHARS = 8_000;
+
 export interface DiagnosticQuestion {
   key: QuestionKey;
   question: string;
@@ -144,6 +147,14 @@ export const DIAGNOSTIC_QUESTIONS: DiagnosticQuestion[] = [
     ],
   },
   {
+    key: "budget",
+    question: "Какой бюджет готовы выделить на внедрение?",
+    hint: "Бюджет лежит в эскроу и уходит траншами: оплата только после приёмки KPI.",
+    placeholder: "Например: 600000",
+    suggestions: ["300 000 ₽", "600 000 ₽", "900 000 ₽", "1 200 000 ₽", "Бэджет неизвестен"],
+    parse: (raw) => raw.replace(/[^\d]/g, ""),
+  },
+  {
     // Вопрос без снипетов: ответ только текстом с клавиатуры, чтобы ЛПР мог
     // описать контекст, которого нет в закрытых формулировках выше.
     key: "extra",
@@ -151,14 +162,6 @@ export const DIAGNOSTIC_QUESTIONS: DiagnosticQuestion[] = [
     hint: "Напишите своими словами — это уйдёт в ТЗ. Если добавить нечего, отправьте «Нет».",
     placeholder: "Например: с марта переходим на новую ERP, нужен перенос истории за 3 года",
     suggestions: [],
-  },
-  {
-    key: "budget",
-    question: "Какой бюджет готовы выделить на внедрение?",
-    hint: "Бюджет лежит в эскроу и уходит траншами: оплата только после приёмки KPI.",
-    placeholder: "Например: 600000",
-    suggestions: ["300 000 ₽", "600 000 ₽", "900 000 ₽", "1 200 000 ₽"],
-    parse: (raw) => raw.replace(/[^\d]/g, ""),
   },
 ];
 
