@@ -15,9 +15,8 @@ COMPONENT_NAMES: dict[str, str] = {
     "evidence": "подтверждённые кейсы",
     "systems": "системы",
     "commercial": "бюджет",
+    "operational": "готовность к старту",
     "trust": "доверие",
-    "availability": "доступность",
-    "responsiveness": "скорость ответа",
 }
 
 _NO_DATA = "не хватает данных для оценки"

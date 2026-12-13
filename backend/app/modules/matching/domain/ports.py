@@ -20,9 +20,8 @@ COMPONENT_KEYS: tuple[str, ...] = (
     "evidence",
     "systems",
     "commercial",
+    "operational",
     "trust",
-    "availability",
-    "responsiveness",
 )
 
 
@@ -46,9 +45,13 @@ class CaseRef:
 
     id: uuid.UUID | str | None = None
     industry: str = ""
-    department: str | None = None
     task: str = ""
     metrics: list[dict] = field(default_factory=list)
+    plan_kpis: list[dict] = field(default_factory=list)
+    actual_kpis: list[dict] = field(default_factory=list)
+    delivered_systems: list[str] = field(default_factory=list)
+    implementation_cost_rub: float | None = None
+    duration_days: int | None = None
     finished_at: str | None = None
     # Honesty signals: a synthetic/unverified case must be labelled as such.
     is_synthetic: bool = False

@@ -230,14 +230,18 @@ class MatchingService:
 
     @staticmethod
     def _to_case_ref(case: PortfolioCase) -> CaseRef:
-        metrics = case.metrics or case.actual_kpis or case.plan_kpis or []
         finished_at = case.finished_at or case.confirmed_at
+        cost = case.implementation_cost_rub
         return CaseRef(
             id=case.id,
             industry=case.industry,
-            department=case.department,
             task=case.task,
-            metrics=list(metrics),
+            metrics=list(case.metrics or []),
+            plan_kpis=list(case.plan_kpis or []),
+            actual_kpis=list(case.actual_kpis or []),
+            delivered_systems=list(case.delivered_systems or []),
+            implementation_cost_rub=float(cost) if cost is not None else None,
+            duration_days=case.duration_days,
             finished_at=finished_at.isoformat() if finished_at else None,
             is_synthetic=case.real_verification_status == "not_verified",
             real_verification_status=case.real_verification_status or "",

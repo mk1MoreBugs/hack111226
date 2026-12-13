@@ -15,9 +15,11 @@ profile ``balanced`` from ``app.modules.matching.infra.data``.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
-from app.modules.matching.domain.ports import CandidateProfile, LeadProfile
+from app.modules.matching.domain.ports import COMPONENT_KEYS, CandidateProfile, CaseRef, LeadProfile
 from app.modules.matching.infra import data
+from app.modules.matching.infra.calibrator import Calibrator
 from app.modules.matching.infra.filters import HardFilter
 from app.modules.matching.infra.normalizer import Normalizer, tokenize
 from app.modules.matching.infra.scorer import NEUTRAL, ScoredCandidate, Scorer
@@ -46,21 +48,64 @@ def _lead(
     )
 
 
-def _candidate(*, name: str = "исполнитель", capabilities: dict | None = None) -> CandidateProfile:
+def _candidate(
+    *,
+    name: str = "исполнитель",
+    capabilities: dict | None = None,
+    cases: list[CaseRef] | None = None,
+) -> CandidateProfile:
     return CandidateProfile(
         performer_profile_id=uuid.uuid4(),
         mentor_mentee_link_id=None,
         name=name,
         capabilities=capabilities or {},
-        cases=[],
+        cases=cases or [],
         verified=False,
         search_text="",
         capabilities_digest="",
     )
 
 
+def _case(**overrides) -> CaseRef:
+    defaults = dict(
+        id="case-1",
+        industry="",
+        task="",
+        metrics=[],
+        plan_kpis=[],
+        actual_kpis=[],
+        delivered_systems=[],
+        implementation_cost_rub=None,
+        duration_days=None,
+        finished_at="2026-09-30",
+        is_synthetic=False,
+        real_verification_status="real",
+    )
+    defaults.update(overrides)
+    return CaseRef(**defaults)
+
+
 def _component(scored: ScoredCandidate, key: str):
     return next(c for c in scored.components if c.key == key)
+
+
+def _score(
+    *,
+    lead: LeadProfile | None = None,
+    candidate: CandidateProfile,
+    as_of: date | None = None,
+) -> ScoredCandidate:
+    lead = lead or _lead(title="заявка", pain="нужно автоматизировать обработку")
+    lead_norm = Normalizer().normalize_lead(lead)
+    return Scorer().score(
+        lead,
+        lead_norm,
+        candidate,
+        Normalizer().normalize_candidate(candidate),
+        data.weights_for("balanced"),
+        as_of=as_of,
+        text_similarity=0.0,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -326,3 +371,268 @@ def test_systems_empty_neutral() -> None:
     systems = _component(scored, "systems")
     assert systems.raw == NEUTRAL
     assert any("⚠системы заявки не указаны" in detail for detail in systems.details)
+
+
+# ---------------------------------------------------------------------------
+# Weights / confidence
+# ---------------------------------------------------------------------------
+
+
+def test_weight_profiles_match_component_keys() -> None:
+    for profile in data.WEIGHTS_PROFILES:
+        weights = data.weights_for(profile)
+        assert set(weights) == set(COMPONENT_KEYS), profile
+        assert abs(sum(weights.values()) - 1.0) <= 1e-9, profile
+
+
+def test_confidence_is_share_of_components_in_unit_interval() -> None:
+    lead = _lead(title="заявка", pain="нужно автоматизировать обработку")
+    empty = _candidate(capabilities={})
+    rich = _candidate(
+        capabilities={
+            "industries": ["оптовая торговля"],
+            "business_tasks": ["автоматизация обработки"],
+            "pricing": {"minimum_full_project_budget_rub": 100_000},
+            "availability": {"status": "available"},
+            "experience_years": 7,
+            "support": {"warranty_days_for_agreed_defects": 30},
+            "security": {"nda_ready": True},
+            "verification": {"real_status": "real"},
+            "system_experience": [{"system": "CRM"}],
+        },
+        cases=[_case(delivered_systems=["CRM"], implementation_cost_rub=250_000)],
+    )
+
+    empty_scored = _score(lead=lead, candidate=empty)
+    rich_scored = _score(lead=lead, candidate=rich)
+
+    for scored in (empty_scored, rich_scored):
+        confidence = Calibrator()._confidence(scored)
+        assert 0.0 <= confidence <= 1.0
+    assert Calibrator()._confidence(rich_scored) > Calibrator()._confidence(empty_scored)
+
+
+# ---------------------------------------------------------------------------
+# Systems: exact / class / adjacent / breadth / case-only evidence
+# ---------------------------------------------------------------------------
+
+
+def _systems_raw(lead_systems: list[str], candidate: CandidateProfile):
+    lead = _lead(
+        title="",
+        pain="",
+        constraints={"systems": lead_systems} if lead_systems else {},
+    )
+    return _component(_score(lead=lead, candidate=candidate), "systems")
+
+
+def test_systems_exact_confirmed_by_case_is_full() -> None:
+    candidate = _candidate(
+        capabilities={"system_experience": [{"system": "CRM"}]},
+        cases=[_case(delivered_systems=["CRM"])],
+    )
+    assert _systems_raw(["CRM"], candidate).raw == 1.0
+
+
+def test_systems_profile_only_is_weaker_than_case_confirmed() -> None:
+    profile_only = _candidate(capabilities={"system_experience": [{"system": "CRM"}]})
+    case_confirmed = _candidate(
+        capabilities={"system_experience": [{"system": "CRM"}]},
+        cases=[_case(delivered_systems=["CRM"])],
+    )
+    assert _systems_raw(["CRM"], case_confirmed).raw > _systems_raw(["CRM"], profile_only).raw
+    assert _systems_raw(["CRM"], profile_only).raw == 0.8
+
+
+def test_systems_same_class_scores_six_tenths() -> None:
+    # The lead asks for a CRM; amoCRM/Битрикс24 belong to the same class.
+    candidate = _candidate(
+        capabilities={"system_experience": [{"system": "amoCRM"}]},
+        cases=[_case(delivered_systems=["amoCRM"])],
+    )
+    assert _systems_raw(["CRM"], candidate).raw == 0.6
+
+
+def test_systems_case_delivered_system_counts_without_profile_claim() -> None:
+    candidate = _candidate(cases=[_case(delivered_systems=["Битрикс24"])])
+    assert _systems_raw(["CRM"], candidate).raw == 0.6
+
+
+def test_systems_adjacent_class_scores_three_tenths() -> None:
+    # CRM and ERP are adjacent: not interchangeable, but a real bridge.
+    candidate = _candidate(
+        capabilities={"system_experience": [{"system": "1С:УНФ"}]},
+        cases=[_case(delivered_systems=["1С:УНФ"])],
+    )
+    assert _systems_raw(["CRM"], candidate).raw == 0.3
+
+
+def test_systems_breadth_does_not_lower_the_score() -> None:
+    narrow = _candidate(
+        capabilities={"system_experience": [{"system": "CRM"}]},
+        cases=[_case(delivered_systems=["CRM"])],
+    )
+    broad = _candidate(
+        capabilities={
+            "system_experience": [
+                {"system": "CRM"},
+                {"system": "Telegram"},
+                {"system": "DataLens"},
+                {"system": "каталог и прайс"},
+            ]
+        },
+        cases=[_case(delivered_systems=["CRM", "Telegram", "DataLens", "каталог и прайс"])],
+    )
+    assert _systems_raw(["CRM"], broad).raw == _systems_raw(["CRM"], narrow).raw == 1.0
+
+
+def test_systems_unknown_lead_systems_are_filtered_to_neutral() -> None:
+    candidate = _candidate(
+        capabilities={"system_experience": [{"system": "каталог и прайс"}]},
+    )
+    systems = _systems_raw(["каталог и прайс"], candidate)
+    assert systems.raw == NEUTRAL
+    assert any("⚠системы заявки не указаны" in detail for detail in systems.details)
+
+
+# ---------------------------------------------------------------------------
+# Evidence: plan/actual, metrics, missing data
+# ---------------------------------------------------------------------------
+
+
+def test_evidence_plan_actual_achieved_beats_missed() -> None:
+    achieved = _candidate(
+        cases=[
+            _case(
+                plan_kpis=[{"name": "время обработки", "target": 20, "better_direction": "lower"}],
+                actual_kpis=[{"name": "время обработки", "actual": 20}],
+            )
+        ]
+    )
+    missed = _candidate(
+        cases=[
+            _case(
+                plan_kpis=[{"name": "время обработки", "target": 20, "better_direction": "lower"}],
+                actual_kpis=[{"name": "время обработки", "actual": 40}],
+            )
+        ]
+    )
+
+    achieved_component = _component(_score(candidate=achieved), "evidence")
+    missed_component = _component(_score(candidate=missed), "evidence")
+
+    assert achieved_component.raw > missed_component.raw
+    assert any("план/факт" in detail for detail in achieved_component.details)
+
+
+def test_evidence_missing_results_is_neutral_with_warning() -> None:
+    candidate = _candidate(cases=[_case(metrics=[])])
+    evidence = _component(_score(candidate=candidate), "evidence")
+    # Depth/freshness still exist, but the result part is neutral and flagged.
+    assert any("⚠в кейсах нет измеримых результатов" in detail for detail in evidence.details)
+
+
+def test_evidence_metrics_improvement_drives_the_score() -> None:
+    strong = _candidate(
+        cases=[
+            _case(
+                metrics=[
+                    {
+                        "name": "время обработки",
+                        "improvement_pct": 80,
+                        "sample_size": 100,
+                        "is_synthetic": False,
+                        "better_direction": "lower",
+                    }
+                ]
+            )
+        ]
+    )
+    weak = _candidate(
+        cases=[
+            _case(
+                metrics=[
+                    {
+                        "name": "время обработки",
+                        "improvement_pct": 10,
+                        "sample_size": 100,
+                        "is_synthetic": False,
+                        "better_direction": "lower",
+                    }
+                ]
+            )
+        ]
+    )
+
+    strong_component = _component(_score(candidate=strong), "evidence")
+    weak_component = _component(_score(candidate=weak), "evidence")
+
+    assert strong_component.raw > weak_component.raw
+    assert any("подтверждённые результаты" in detail for detail in strong_component.details)
+
+
+def test_evidence_synthetic_case_weighs_less() -> None:
+    real = _candidate(
+        cases=[
+            _case(
+                delivered_systems=["CRM"],
+                real_verification_status="real",
+                is_synthetic=False,
+            )
+        ]
+    )
+    synthetic = _candidate(
+        cases=[
+            _case(
+                delivered_systems=["CRM"],
+                real_verification_status="not_verified",
+                is_synthetic=True,
+            )
+        ]
+    )
+    lead = _lead(title="заявка", pain="нужно вести CRM", constraints={"systems": ["CRM"]})
+    assert _component(_score(lead=lead, candidate=real), "evidence").raw > _component(
+        _score(lead=lead, candidate=synthetic), "evidence"
+    ).raw
+
+
+# ---------------------------------------------------------------------------
+# Trust: real facts, synthetic warning, no reviews
+# ---------------------------------------------------------------------------
+
+
+def test_trust_uses_real_facts_and_penalises_synthetic() -> None:
+    synthetic = _candidate(
+        capabilities={
+            "experience_years": 7,
+            "support": {"warranty_days_for_agreed_defects": 30},
+            "security": {"nda_ready": True},
+            "verification": {"real_status": "not_verified"},
+            "reviews": 5.0,
+        },
+        cases=[_case(real_verification_status="not_verified", is_synthetic=True)],
+    )
+    trusted = _candidate(
+        capabilities={
+            "experience_years": 7,
+            "support": {"warranty_days_for_agreed_defects": 30},
+            "security": {"nda_ready": True},
+            "verification": {"real_status": "verified"},
+        },
+        cases=[_case(real_verification_status="verified", is_synthetic=False)],
+    )
+
+    synthetic_component = _component(_score(candidate=synthetic), "trust")
+    trusted_component = _component(_score(candidate=trusted), "trust")
+
+    assert trusted_component.raw > synthetic_component.raw
+    assert any("demo_mode_required" in detail for detail in synthetic_component.details)
+    # ``reviews`` is no longer an input: a fake 5.0 cannot lift trust.
+    assert not any("отзыв" in detail.lower() for detail in synthetic_component.details)
+
+
+def test_trust_missing_inputs_are_neutral_not_zero() -> None:
+    candidate = _candidate(capabilities={}, cases=[])
+    trust = _component(_score(candidate=candidate), "trust")
+    assert trust.raw == NEUTRAL
+    assert sum(1 for detail in trust.details if detail.startswith("⚠")) >= 4
