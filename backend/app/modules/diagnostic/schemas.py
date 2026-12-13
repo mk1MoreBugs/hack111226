@@ -47,7 +47,7 @@ class DiagnosticSessionListItem(BaseModel):
 class AnswerMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(min_length=1, max_length=8000)
 
 
 class DialogueMessage(BaseModel):
@@ -56,7 +56,7 @@ class DialogueMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     author: Literal["bot", "user"]
-    text: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=8000)
 
 
 class LeadCreate(BaseModel):
@@ -71,7 +71,7 @@ class LeadCreate(BaseModel):
     status: Literal["draft", "published"] = "draft"
     title: str = Field(min_length=1, max_length=255)
     industry: str = Field(default="", max_length=128)
-    pain: str = Field(default="", max_length=4000)
+    pain: str = Field(default="", max_length=8000)
     budget: float = Field(default=0, ge=0)
     constraints: dict = Field(default_factory=dict)
     baseline: dict = Field(default_factory=dict)
@@ -99,13 +99,14 @@ class DiagnosticSummaryRequest(BaseModel):
 
     role: str = Field(default="", max_length=500)
     industry: str = Field(default="", max_length=500)
-    goal: str = Field(default="", max_length=2000)
-    pain: str = Field(default="", max_length=4000)
-    baseline: str = Field(default="", max_length=2000)
-    data: str = Field(default="", max_length=2000)
-    constraints: str = Field(default="", max_length=2000)
-    kpis: str = Field(default="", max_length=2000)
-    extra: str = Field(default="", max_length=2000)
+    goal: str = Field(default="", max_length=4000)
+    pain: str = Field(default="", max_length=8000)
+    baseline: str = Field(default="", max_length=4000)
+    data: str = Field(default="", max_length=4000)
+    constraints: str = Field(default="", max_length=4000)
+    kpis: str = Field(default="", max_length=4000)
+    # Свободный ответ ЛПР: люди вставляют целые письма и ТЗ, 2000 символов мало.
+    extra: str = Field(default="", max_length=8000)
 
 
 class TechnologyRead(BaseModel):

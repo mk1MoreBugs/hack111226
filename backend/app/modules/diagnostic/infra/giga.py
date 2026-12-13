@@ -4,6 +4,7 @@
 неожиданная форма тела дают `None`: домен принимает решение о фолбэке сам.
 """
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -32,6 +33,17 @@ _MAX_WHY_CHARS = 400
 _MAX_KPIS = 4
 _MAX_KPI_NAME_CHARS = 80
 _MAX_EXPECTED_EFFECT_CHARS = 1200
+
+# GigaChat-4 сначала пишет `reasoning` и только потом `content`. При маленьком
+# max_tokens весь бюджет уходит на размышления, content приходит пустым, поэтому
+# бюджет большой, а неудачный ответ повторяем с удвоенным лимитом.
+_DRAFT_TZ_MAX_TOKENS = 3000
+_TECHNOLOGIES_MAX_TOKENS = 4000
+_KPIS_MAX_TOKENS = 4000
+_EFFECT_MAX_TOKENS = 2500
+_MAX_ATTEMPTS = 2
+# Пауза перед повтором: шлюз отвечает 429 при частых последовательных запросах.
+_RETRY_DELAY_SECONDS = 1.5
 
 
 class GigaChatClient:
@@ -77,8 +89,9 @@ class GigaChatClient:
         content = _message_content(response)
         if content is None:
             return None
-        text = content.strip()
-        return text or None
+        # Пустая строка = бюджет max_tokens ушёл на reasoning: вызывающая сторона
+        # может повторить запрос, в отличие от `None` (отказ шлюза).
+        return content.strip()
 
 
 def _message_content(response: httpx.Response) -> str | None:
@@ -98,28 +111,58 @@ class GigaChatDiagnosticSummarizer:
         self.client = client
 
     async def draft_tz(self, brief: DiagnosticBrief) -> str | None:
-        text = await self.client.complete(draft_tz_prompt(brief), max_tokens=700)
+        text = await self._complete(draft_tz_prompt(brief), _DRAFT_TZ_MAX_TOKENS)
         return text[:_MAX_DRAFT_TZ_CHARS] if text else None
 
     async def recommend_technologies(
         self, brief: DiagnosticBrief
     ) -> list[TechnologySuggestion] | None:
-        text = await self.client.complete(technologies_prompt(brief), max_tokens=500)
-        if text is None:
-            return None
-        suggestions = _parse_technologies(text)
-        return suggestions or None
+        prompt = technologies_prompt(brief)
+        for attempt in range(_MAX_ATTEMPTS):
+            await _pause_before_retry(attempt)
+            text = await self.client.complete(
+                prompt, max_tokens=_TECHNOLOGIES_MAX_TOKENS * (attempt + 1)
+            )
+            if text is None:
+                return None
+            suggestions = _parse_technologies(text)
+            if suggestions:
+                return suggestions
+        return None
 
     async def recommend_kpis(self, brief: DiagnosticBrief) -> list[KpiSuggestion] | None:
-        text = await self.client.complete(kpis_prompt(brief), max_tokens=500)
-        if text is None:
-            return None
-        kpis = _parse_kpis(text)
-        return kpis or None
+        prompt = kpis_prompt(brief)
+        for attempt in range(_MAX_ATTEMPTS):
+            await _pause_before_retry(attempt)
+            text = await self.client.complete(
+                prompt, max_tokens=_KPIS_MAX_TOKENS * (attempt + 1)
+            )
+            if text is None:
+                return None
+            kpis = _parse_kpis(text)
+            if kpis:
+                return kpis
+        return None
 
     async def expected_effect(self, brief: DiagnosticBrief) -> str | None:
-        text = await self.client.complete(expected_effect_prompt(brief), max_tokens=300)
+        text = await self._complete(expected_effect_prompt(brief), _EFFECT_MAX_TOKENS)
         return text[:_MAX_EXPECTED_EFFECT_CHARS] if text else None
+
+    async def _complete(self, prompt: str, max_tokens: int) -> str | None:
+        """Пустой content = бюджет ушёл на reasoning: повторяем с удвоенным лимитом."""
+        for attempt in range(_MAX_ATTEMPTS):
+            await _pause_before_retry(attempt)
+            text = await self.client.complete(prompt, max_tokens=max_tokens * (attempt + 1))
+            if text is None:
+                return None
+            if text:
+                return text
+        return None
+
+
+async def _pause_before_retry(attempt: int) -> None:
+    if attempt > 0:
+        await asyncio.sleep(_RETRY_DELAY_SECONDS)
 
 
 def _json_array(text: str) -> list[Any]:
