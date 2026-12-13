@@ -93,8 +93,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
   const [result, setResult] = React.useState<DiagnosticResult | null>(null);
   const [saved, setSaved] = React.useState<SavedLead | null>(null);
   const [saving, setSaving] = React.useState<LeadStatus | null>(null);
-  /** Последний вопрос пропущен: после анализа окно не показывает результат, а сразу уходит в подбор. */
-  const [autoMatching, setAutoMatching] = React.useState(false);
   const [snack, setSnack] = React.useState<string | null>(null);
   const chatRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -150,8 +148,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     return outcome;
   };
 
-  const finishConversation = async (finalAnswers: DiagnosticAnswers, skipToMatching = false) => {
-    setAutoMatching(skipToMatching);
+  const finishConversation = async (finalAnswers: DiagnosticAnswers) => {
     setPhase("analyzing");
     // Запрос к LLM уходит на FastAPI; `null` — модель недоступна или ответила не 2xx,
     // тогда остаётся детерминированный результат (старая схема).
@@ -161,13 +158,9 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     ]);
     const nextResult = applyDiagnosticSummary(buildDiagnosticResult(finalAnswers), summary);
     setResult(nextResult);
-    if (!skipToMatching) {
-      setPhase("result");
-      return;
-    }
-    // Последний вопрос пропущен пустым Enter: не показываем результат — публикуем и уходим в подбор.
-    const outcome = await persistResult(nextResult, "published");
-    if (!outcome?.persisted) setPhase("result");
+    // Пустой Enter на последнем вопросе — не пропуск анализа: показываем то же
+    // окно со сгенерированным ТЗ, подбор открывается только после публикации.
+    setPhase("result");
   };
 
   const submitAnswer = (raw: string) => {
@@ -179,7 +172,8 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     answeredStep.current = step;
     setInput("");
     if (!value) {
-      void finishConversation(answers, true);
+      // Необязательный последний вопрос пропущен: генерируем и показываем ТЗ.
+      void finishConversation(answers);
       return;
     }
     const current = questions[step];
@@ -330,9 +324,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                {autoMatching
-                  ? "Собираю ТЗ и бюджет — сразу после этого откроется подбор исполнителей."
-                  : "Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект."}
+                Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект.
               </Typography>
             </Stack>
           )}
@@ -475,7 +467,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
                 {isLastQuestion
-                  ? "Вопрос необязательный: нажмите Enter, чтобы пропустить его и сразу перейти к подбору исполнителей."
+                  ? "Вопрос необязательный: нажмите Enter, чтобы пропустить его и перейти к черновику ТЗ."
                   : question.suggestions.length > 0
                     ? "Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение."
                     : "Здесь ответ только своими словами: напишите и нажмите Enter."}
@@ -566,7 +558,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     setResult(null);
     setSaved(null);
     setSaving(null);
-    setAutoMatching(false);
     answeredStep.current = null;
     setMessages([{ author: "bot", text: `Начнём заново. ${prompt(0)}` }]);
     window.requestAnimationFrame(() => inputRef.current?.focus());

@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
-ALGORITHM_VERSION = "rule-hybrid-v4"
+ALGORITHM_VERSION = "rule-hybrid-v5"
 DEFAULT_DATASET_VERSION = "synthetic-ai-implementers-10-v2"
 
 COMPONENT_KEYS: tuple[str, ...] = (

@@ -24,6 +24,17 @@ from app.modules.matching.infra.normalizer import NormalizedCandidate, Normalize
 
 NEUTRAL = 0.5
 
+# Внутренние пометки движка. Они остаются в ``details`` для трассировки и
+# self-check, но ЛПР их не видит: это пробелы данных демо-профиля, а не риск
+# конкретного исполнителя. На скоринг они не влияют — только на тексты.
+_INTERNAL_NOTES = frozenset(
+    {
+        "системы заявки не указаны",
+        "верификация синтетическая (demo_mode_required)",
+        "гарантийный срок не указан",
+    }
+)
+
 
 def clip(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
     return max(lo, min(hi, value))
@@ -139,8 +150,12 @@ class Scorer:
             )
 
         for detail in _flatten_details(components):
-            if detail.startswith("⚠"):
-                warnings.append(detail[1:])
+            if not detail.startswith("⚠"):
+                continue
+            note = detail[1:]
+            if note in _INTERNAL_NOTES:
+                continue
+            warnings.append(note)
 
         raw_score = sum(component.contribution for component in components)
         score = round(raw_score, 2)

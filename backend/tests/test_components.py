@@ -373,6 +373,24 @@ def test_systems_empty_neutral() -> None:
     assert any("⚠системы заявки не указаны" in detail for detail in systems.details)
 
 
+def test_internal_engine_notes_do_not_reach_user_warnings() -> None:
+    """Пробелы демо-данных остаются в details, но ЛПР их в подборке не видит."""
+    lead = _lead(title="заявка", pain="нужно автоматизировать обработку обращений", constraints={})
+    candidate = _candidate(capabilities={"verification": {"real_status": "not_verified"}})
+    scored = _score(lead=lead, candidate=candidate)
+
+    hidden = {
+        "системы заявки не указаны",
+        "верификация синтетическая (demo_mode_required)",
+        "гарантийный срок не указан",
+    }
+    assert hidden & set(scored.warnings) == set()
+    # Трассировка для self-check сохраняется: скрыт только пользовательский текст.
+    assert any("demo_mode_required" in d for d in _component(scored, "trust").details)
+    assert any("гарантийный срок не указан" in d for d in _component(scored, "trust").details)
+    assert any("системы заявки не указаны" in d for d in _component(scored, "systems").details)
+
+
 # ---------------------------------------------------------------------------
 # Weights / confidence
 # ---------------------------------------------------------------------------
