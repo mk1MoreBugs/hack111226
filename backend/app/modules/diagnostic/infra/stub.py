@@ -197,7 +197,7 @@ class StubDiagnosticAgent:
         constraints_note = constraints_raw or "без жёстких ограничений"
 
         draft_tz = (
-            f"Пилот для роли «{role}»: {goal}. "
+            f"Внедрение искуственного интеллекта (ИИ) для роли «{role}»: {goal}. "
             f"Процесс: {pain} Сейчас: {baseline}. "
             f"Данные и системы: {data}. Ограничения: {constraints_note}. "
             f"Рекомендуемые ИИ-технологии: {technologies_text}. "
@@ -214,7 +214,7 @@ class StubDiagnosticAgent:
                 "Зафиксировали роль ЛПР, цель и KPI",
                 "Описали baseline процесса и данные",
                 f"Подобрали технологии: {technologies_text}",
-                "Пилот 6–8 недель на ограниченном контуре",
+                "Тестовый ИИ 6–8 недель на ограниченном контуре",
                 "Приёмка KPI и выпуск транша из эскроу",
             ],
             budget=budget,

@@ -77,7 +77,7 @@ async def test_llm_summary_replaces_tz_and_technologies(api_client: AsyncClient,
                 '"why": "Собирает КП по каталогу и прайсу без ручного сведения цен."}]\n```'
             )
         return _completion(
-            "Пилот для финансового директора: снизить себестоимость обработки заказа."
+            "ИИ для финансового директора: снизить себестоимость обработки заказа."
         )
 
     _override_summarizer(handler)
@@ -90,7 +90,7 @@ async def test_llm_summary_replaces_tz_and_technologies(api_client: AsyncClient,
     body = response.json()
     assert body["source"] == "llm"
     assert body["draft_tz"] == (
-        "Пилот для финансового директора: снизить себестоимость обработки заказа."
+        "ИИ для финансового директора: снизить себестоимость обработки заказа."
     )
     assert [tech["name"] for tech in body["technologies"]] == [
         "LLM-ассистент с RAG по прайсу"

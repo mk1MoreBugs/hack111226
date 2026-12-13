@@ -164,7 +164,7 @@ async def run_seed(session: AsyncSession) -> None:
                 tags=["наставник"],
             ),
             LearningCard(
-                title="Пилот в финтехе: комплаенс",
+                title="ИИ в финтехе: комплаенс",
                 body="Проверьте 152-ФЗ и обезличивание персональных данных.",
                 industry="fintech",
                 stage="pilot",

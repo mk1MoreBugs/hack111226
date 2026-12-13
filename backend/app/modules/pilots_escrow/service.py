@@ -151,7 +151,7 @@ class PilotsEscrowService:
         await self.outbox.dispatch()
         reloaded = await self.repo.get_pilot(pilot_id)
         if reloaded is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         return await self._compose_pilot(reloaded)
 
     async def _ensure_no_pilot(self, lead_id: uuid.UUID) -> None:
@@ -272,7 +272,7 @@ class PilotsEscrowService:
     async def get_pilot(self, pilot_id: uuid.UUID) -> PilotRead:
         pilot = await self.repo.get_pilot(pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         return await self._compose_pilot(pilot)
 
     async def start_implementation(self, lead_id: uuid.UUID) -> PilotRead:
@@ -305,7 +305,7 @@ class PilotsEscrowService:
         """
         pilot = await self.repo.get_pilot(pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         lead = await self.session.get(Lead, pilot.lead_id)
         if lead is None:
             raise NotFoundError("Заявка не найдена")
@@ -364,7 +364,7 @@ class PilotsEscrowService:
     ) -> PilotRead:
         pilot = await self.repo.get_pilot(pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         milestone = await self.repo.get_milestone(milestone_id)
         if milestone is None or milestone.pilot_id != pilot_id:
             raise NotFoundError("Этап не найден")
@@ -438,7 +438,7 @@ class PilotsEscrowService:
     async def open_dispute(self, pilot_id: uuid.UUID, payload: DisputeCreate) -> DisputeRead:
         pilot = await self.repo.get_pilot(pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         escrow = await self.repo.get_escrow_by_pilot(pilot_id)
         if escrow is None:
             raise NotFoundError("Эскроу-счёт не найден")
@@ -480,7 +480,7 @@ class PilotsEscrowService:
             raise ConflictError("Спор уже решён")
         pilot = await self.repo.get_pilot(dispute.pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         escrow = await self.repo.get_escrow_by_pilot(dispute.pilot_id)
         if escrow is None:
             raise NotFoundError("Эскроу-счёт не найден")

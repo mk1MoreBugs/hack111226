@@ -61,7 +61,7 @@ class SandboxService:
     async def start_run(self, pilot_id: uuid.UUID, payload: RunCreate) -> SandboxRunRead:
         pilot = await self.session.get(Pilot, pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         dataset = await self.repo.get_dataset(payload.dataset_id)
         if dataset is None:
             raise NotFoundError("Датасет не найден")

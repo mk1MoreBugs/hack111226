@@ -55,7 +55,7 @@ class LearningService:
     async def get_recommendations(self, pilot_id: uuid.UUID) -> list[LearningCardRead]:
         pilot = await self.session.get(Pilot, pilot_id)
         if pilot is None:
-            raise NotFoundError("Пилот не найден")
+            raise NotFoundError("ИИ не найден")
         lead = await self.session.get(Lead, pilot.lead_id)
         industry = lead.industry if lead else ""
         stage = _stage_for_status(pilot.status)
