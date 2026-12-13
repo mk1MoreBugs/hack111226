@@ -30,6 +30,7 @@ from app.modules.matching.domain.ports import (
     ReputationPort,
     lead_snapshot_hash,
 )
+from app.modules.matching.infra.llm.explain import explain_source_token
 from app.modules.matching.models import (
     Matching,
     MatchingCandidate,
@@ -87,10 +88,11 @@ class MatchingService:
 
     @staticmethod
     def _explain_source_token() -> str:
-        """Совпадает с engine._explain_source: шаблон, либо ``llm:<модель>``."""
-        if not MatchingService._llm_ready(settings.matching_llm_explain):
-            return "template"
-        return f"llm:{settings.giga_model}"
+        """Совпадает с engine._explain_source: шаблон, либо ``llm:<модель>:<промпт>``."""
+        return explain_source_token(
+            settings.giga_model,
+            MatchingService._llm_ready(settings.matching_llm_explain),
+        )
 
     # -- matching -----------------------------------------------------------
 

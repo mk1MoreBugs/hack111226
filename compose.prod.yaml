@@ -1,8 +1,12 @@
-# Прод-стек: только собранные образы, без bind-mount и без --reload.
+# Прод-стек: интернет -> nginx (80/443) -> web/api -> db.
 #
-#   docker compose -f compose.prod.yaml up --build
+#   cp .env.prod.example .env          # DOMAIN, LETSENCRYPT_EMAIL, GIGA_API_KEY
+#   docker compose -f compose.prod.yaml up -d --build
+#   ./deploy/certbot/init-letsencrypt.sh    # один раз, выпуск сертификата
 #
-# Dev-вариант с autoreload (правки подхватываются без перезапуска): compose.yaml.
+# Наружу опубликованы только 80/443 контейнера nginx. web и api доступны
+# только внутри compose-сети по именам сервисов, поэтому порт 8080 в файрволе
+# провайдера открывать не нужно.
 
 services:
   db:
@@ -14,6 +18,7 @@ services:
       POSTGRES_DB: app
     volumes:
       - db_data:/var/lib/postgresql/data
+      # Скрипты применяются только при ПЕРВОМ создании тома db_data.
       - ./supabase/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./supabase/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
@@ -29,14 +34,11 @@ services:
       # target намеренно не указан: последняя стадия Dockerfile — runner (standalone).
       target: runner
       # NEXT_PUBLIC_* вшивается в клиентский бандл ТОЛЬКО на этапе build:
-      # передавать его в `environment` бесполезно (браузер уже получил готовый JS).
+      # передавать его в `environment` бесполезно (браузер уже получил готовый JS),
+      # поэтому после смены значения нужен `up -d --build web`.
       args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-https://www.example.com}
     command: ["node", "server.js"]
-    ports:
-      # Внешний порт сайта. 80 удобнее, если файрвол провайдера открывает только 80/443:
-      #   WEB_PORT=80 в .env — тогда сайт живёт по адресу http://<IP>
-      - "${WEB_PORT:-8080}:3000"
     environment:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
@@ -51,20 +53,78 @@ services:
     environment:
       APP_ENV: prod
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/app}
-      # Браузер обращается к API с публичного адреса фронта, поэтому origin
-      # нужно перечислить явно (JSON-массив), иначе CORS заблокирует запросы.
-      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080"]}
+      # Браузер и API живут на одном origin, CORS для домена не нужен;
+      # список оставлен на случай прямого доступа к api-контейнеру.
+      CORS_ORIGINS: ${CORS_ORIGINS:-["https://www.example.com"]}
       # Polza.ai (GigaChat): суммаризация ТЗ, ИИ-технологий, KPI и эффекта.
       GIGA_API_KEY: ${GIGA_API_KEY:-}
-    ports:
-      - "8000:8000"
     volumes:
       # `python -m app.seed` читает supabase/contractors_v2.json (демо-данные).
       - ./supabase:/app/supabase:ro
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # В образе нет curl, поэтому проверяем /health стандартной библиотекой.
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Домен подставляется в server_name и в пути к сертификату
+      # (см. deploy/nginx/entrypoint.sh).
+      DOMAIN: ${DOMAIN:-www.example.com}
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # Скрипт из /docker-entrypoint.d выполняется ДО старта nginx и выбирает
+      # конфиг сайта: только :80 (сертификата ещё нет) или :80+:443.
+      - ./deploy/nginx/entrypoint.sh:/docker-entrypoint.d/40-site-config.sh:ro
+      - ./deploy/nginx/sites:/etc/nginx/sites:ro
+      - certs:/etc/letsencrypt:ro
+      - acme_webroot:/var/www/certbot:ro
+    depends_on:
+      - api
+      - web
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/__nginx_health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    volumes:
+      - certs:/etc/letsencrypt
+      - acme_webroot:/var/www/certbot
+    # Автопродление: раз в 12 часов. nginx раз в 6 часов делает `nginx -s reload`
+    # (см. entrypoint.sh) и подхватывает обновлённый сертификат.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap exit TERM
+        while :; do
+          certbot renew --webroot -w /var/www/certbot --quiet
+          sleep 12h & wait $${!}
+        done
     restart: unless-stopped
 
 volumes:
   db_data:
+  # Сертификаты Let's Encrypt: пишет certbot, читает nginx.
+  certs:
+  # ACME-челлендж (http-01): certbot кладёт файл, nginx его отдаёт.
+  acme_webroot:

@@ -19,6 +19,7 @@ from app.modules.matching.infra.engine import RuleHybridEngine
 from app.modules.matching.infra.explainer import Explainer, allowed_numbers
 from app.modules.matching.infra.llm.explain import (
     MAX_RATIONALE_CHARS,
+    PROMPT_VERSION,
     LlmRationaleWriter,
     validate_rationales,
 )
@@ -288,7 +289,7 @@ async def test_snapshot_hash_reflects_missing_key(candidates) -> None:
     # и прогон пересчитается с реальными обоснованиями.
     assert _client(lambda request: _completion("[]")).api_key is not None
     ready = LlmRationaleWriter(_client(lambda request: _completion("[]")), MODEL)
-    assert ready.source_token == f"llm:{MODEL}"
+    assert ready.source_token == f"llm:{MODEL}:{PROMPT_VERSION}"
     assert result.run.explain["source"] == "template"
     assert result.run.lead_snapshot_hash == lead_snapshot_hash(
         lead, engine.dataset_version, "balanced", explain_source="template"
@@ -296,3 +297,24 @@ async def test_snapshot_hash_reflects_missing_key(candidates) -> None:
     assert result.run.lead_snapshot_hash != lead_snapshot_hash(
         lead, engine.dataset_version, "balanced", explain_source="llm"
     )
+
+
+@pytest.mark.asyncio
+async def test_empty_answer_is_retried_once_then_reported(candidates) -> None:
+    """Пустая строка = reasoning съел max_tokens: один повтор, потом честная причина."""
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content)["max_tokens"])
+        return _completion("")
+
+    engine = RuleHybridEngine(
+        rationale_writer=LlmRationaleWriter(_client(handler), MODEL)
+    )
+
+    result = await engine.rank(_lead(), candidates, top_n=TOP_N)
+
+    assert len(calls) == 2
+    assert calls[1] > calls[0]
+    assert result.run.explain["source"] == "template"
+    assert result.run.explain["dropped"] == [{"rank": None, "reason": "empty_answer"}]

@@ -62,9 +62,16 @@ function ThemedRoot({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function AppProviders({ children }: { children: React.ReactNode }) {
+export default function AppProviders({
+  initialMode,
+  children,
+}: {
+  /** Схема, отрисованная сервером (cookie), — стартовое значение для гидратации. */
+  initialMode: "light" | "dark";
+  children: React.ReactNode;
+}) {
   return (
-    <ColorModeProvider>
+    <ColorModeProvider initialMode={initialMode}>
       <ThemedRoot>{children}</ThemedRoot>
     </ColorModeProvider>
   );

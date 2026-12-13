@@ -11,6 +11,18 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Тема фона документа до гидратации: COLOR_MODE_BOOT_SCRIPT выставляет data-theme
+   до первой отрисовки, чтобы не мигать светлым при тёмной теме. */
+html[data-theme="dark"] {
+  background-color: #0b1120;
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  background-color: #f6f7fb;
+  color-scheme: light;
+}
+
 ::selection {
   background: rgba(79, 70, 229, 0.18);
 }

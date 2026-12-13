@@ -19,9 +19,24 @@ from app.modules.matching.infra.explainer import (
     rationale_facts,
 )
 
-PROMPT_VERSION = "rationale-v1"
+PROMPT_VERSION = "rationale-v3"
 MAX_RATIONALE_CHARS = 600
-_MAX_TOKENS = 2500
+# Модель сначала тратит бюджет на reasoning: на 2500 токенов ответ приходил
+# пустой строкой, JSON появлялся только после 6000. Платим за фактические
+# токены, поэтому запас не удорожает прогон.
+_MAX_TOKENS = 8000
+# Пустой ответ приходит нестабильно: reasoning иногда съедает весь бюджет.
+# Один повтор с удвоенным лимитом дешевле, чем потерять обоснования целиком.
+_RETRY_MAX_TOKENS = 16000
+
+
+def explain_source_token(model: str, available: bool) -> str:
+    """Единый токен для lead_snapshot_hash в сервисе и в движке.
+
+    Модель и версия промпта входят в токен: их смена обязана пересчитать прогон,
+    иначе API вернёт сохранённый текст, посчитанный по старым правилам.
+    """
+    return f"llm:{model}:{PROMPT_VERSION}" if available else "template"
 
 
 def explain_prompt(candidates: list[RankedCandidate]) -> str:
@@ -32,16 +47,21 @@ def explain_prompt(candidates: list[RankedCandidate]) -> str:
         sort_keys=True,
     )
     return (
-        "Ты — редактор объяснений, а не оценщик. Для каждого кандидата перепиши\n"
-        "обоснование подбора на русском языке, используя только перечисленные факты.\n\n"
+        "Ты — редактор, который объясняет заказчику (не инженеру), почему исполнитель\n"
+        "попал в подборку. Перепиши обоснование для каждого кандидата по-русски.\n\n"
         "Факты (JSON):\n"
         f"{facts}\n\n"
-        "Правила:\n"
-        "- Пиши по-русски, 1–3 предложения на кандидата.\n"
-        "- Используй только факты из списка: details, share_pct, pros, cons, warnings.\n"
-        "- Не добавляй ни одного числа, которого нет в details или share_pct.\n"
-        "- Никаких обещаний, новых технологий и советов сверх данных фактов.\n"
-        "- Не более 600 символов на кандидата.\n"
+        "Как писать:\n"
+        "- 1–2 предложения живым деловым языком, до 350 символов.\n"
+        "- Начни с пользы для этой задачи, а не с перечисления признаков.\n"
+        "- Возьми 2–3 самых сильных факта; не сваливай всё через запятую.\n"
+        "- Не копируй details дословно и не называй внутренние компоненты,\n"
+        "  веса и «вклад»: заказчику это ни о чём не говорит.\n"
+        "- Никаких десятичных дробей вида 0.33 и множителей вида ×7.\n"
+        "- Числа бери только из фактов: суммы, даты, сроки, проценты.\n"
+        "- Если есть важная оговорка (cons или warnings) — одно короткое\n"
+        "  предложение о ней в конце.\n"
+        "- Никаких обещаний, советов и фактов сверх списка.\n"
         "- Если сказать нечего — верни для этого rank пустую строку.\n"
         "- Ответ — строго JSON без пояснений и markdown, ровно такой схемы:\n"
         '[{"rank": <int>, "rationale": "<text>"}]\n\n'
@@ -129,20 +149,28 @@ class LlmRationaleWriter:
 
     @property
     def source_token(self) -> str:
-        """Метка для lead_snapshot_hash: модель входит, чтобы её смена не вернула кэш."""
-        return f"llm:{self.model}" if self.available else "template"
+        """Метка для lead_snapshot_hash: модель и версия промпта входят в неё."""
+        return explain_source_token(self.model, self.available)
 
     async def rewrite(self, candidates: list[RankedCandidate]) -> RationaleRewrite:
         if not candidates:
             return RationaleRewrite()
-        answer = await self.client.complete(
-            explain_prompt(candidates), max_tokens=_MAX_TOKENS
-        )
+        prompt = explain_prompt(candidates)
+        answer = await self.client.complete(prompt, max_tokens=_MAX_TOKENS)
+        if answer == "":
+            answer = await self.client.complete(prompt, max_tokens=_RETRY_MAX_TOKENS)
         if answer is None:
             return RationaleRewrite(
                 source="template",
                 model=self.model,
                 dropped=[{"rank": None, "reason": "llm_unavailable"}],
+            )
+        if not answer:
+            # Пустая строка = reasoning съел весь бюджет max_tokens: это не битый JSON.
+            return RationaleRewrite(
+                source="template",
+                model=self.model,
+                dropped=[{"rank": None, "reason": "empty_answer"}],
             )
         entries = parse_rationales(answer)
         if entries is None:
