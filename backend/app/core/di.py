@@ -10,8 +10,14 @@ from app.modules.diagnostic.infra.llm import GigaChatProvider, LlmDiagnosticAgen
 from app.modules.diagnostic.infra.stub import StubDiagnosticAgent
 from app.modules.learning.domain.ports import LearningRecommendationPort
 from app.modules.learning.infra.stub import StubLearningRecommender
-from app.modules.matching.domain.ports import MatchingEnginePort, ReputationPort
+from app.modules.matching.domain.ports import (
+    LeadEnricherPort,
+    MatchingEnginePort,
+    RationaleWriterPort,
+    ReputationPort,
+)
 from app.modules.matching.infra.engine import RuleHybridEngine
+from app.modules.matching.infra.llm.explain import LlmRationaleWriter
 from app.modules.matching.infra.llm.extraction import (
     ExtractionCache,
     LlmLeadEnricher,
@@ -51,10 +57,9 @@ _EXTRACTION_CACHE = ExtractionCache()  # process-local: survives per-request eng
 
 
 def make_matching_engine() -> MatchingEnginePort:
-    if not settings.matching_llm_extract:
-        return RuleHybridEngine()
-    return RuleHybridEngine(
-        enricher=LlmLeadEnricher(
+    enricher: LeadEnricherPort | None = None
+    if settings.matching_llm_extract:
+        enricher = LlmLeadEnricher(
             client=GigaChatClient(
                 api_key=settings.giga_api_key,
                 api_url=settings.giga_api_url,
@@ -64,7 +69,17 @@ def make_matching_engine() -> MatchingEnginePort:
             model=settings.giga_model,
             fallback=RulesLeadEnricher(),
         )
-    )
+    rationale_writer: RationaleWriterPort | None = None
+    if settings.matching_llm_explain:
+        rationale_writer = LlmRationaleWriter(
+            client=GigaChatClient(
+                api_key=settings.giga_api_key,
+                api_url=settings.giga_api_url,
+                model=settings.giga_model,
+            ),
+            model=settings.giga_model,
+        )
+    return RuleHybridEngine(enricher=enricher, rationale_writer=rationale_writer)
 
 
 def make_reputation() -> ReputationPort:

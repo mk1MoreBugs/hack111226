@@ -143,6 +143,16 @@ class SelfCheckReport:
 
 
 @dataclass
+class RationaleRewrite:
+    """Rank -> rewritten rationale; anything absent keeps its template text."""
+
+    rationales: dict[int, str] = field(default_factory=dict)
+    source: str = "template"  # template | llm | partial
+    model: str = ""
+    dropped: list[dict] = field(default_factory=list)
+
+
+@dataclass
 class MatchingRun:
     lead_snapshot_hash: str
     dataset_version: str
@@ -151,6 +161,7 @@ class MatchingRun:
     stages: list[StageTiming] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
     extraction: dict = field(default_factory=dict)
+    explain: dict = field(default_factory=dict)
     self_check: SelfCheckReport = field(default_factory=SelfCheckReport)
 
 
@@ -161,7 +172,12 @@ class MatchingResult:
     rejected: list[RejectedCandidate] = field(default_factory=list)
 
 
-def lead_snapshot_hash(lead: LeadProfile, dataset_version: str, weights_profile: str) -> str:
+def lead_snapshot_hash(
+    lead: LeadProfile,
+    dataset_version: str,
+    weights_profile: str,
+    explain_source: str = "template",
+) -> str:
     """Deterministic identity of a lead snapshot used for idempotency."""
     from app.core.serialization import sha256_hex, stable_json
 
@@ -178,6 +194,7 @@ def lead_snapshot_hash(lead: LeadProfile, dataset_version: str, weights_profile:
             "target_kpis": lead.target_kpis,
             "diagnostic_profile": lead.diagnostic_profile,
             "extraction_source": lead.extraction_source,
+            "explain_source": explain_source,
         }
     )
     return sha256_hex(snapshot, dataset_version, weights_profile)
@@ -195,6 +212,10 @@ class MatchingEnginePort(Protocol):
 
 class LeadEnricherPort(Protocol):
     async def enrich(self, lead: LeadProfile) -> LeadEnrichment: ...
+
+
+class RationaleWriterPort(Protocol):
+    async def rewrite(self, candidates: list[RankedCandidate]) -> RationaleRewrite: ...
 
 
 class ReputationPort(Protocol):

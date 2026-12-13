@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # LLM-извлечение фактов лида (системы/отрасль/срок) выключено по умолчанию:
     # без `giga_api_key` движок остаётся полностью детерминированным на правилах.
     matching_llm_extract: bool = False
+    # Батчевый пересказ rationale из уже вычисленных фактов; по умолчанию выключен.
+    # Без `giga_api_key` используются шаблоны, счёт и ранги не меняются никогда.
+    matching_llm_explain: bool = False
     reputation_impl: str = "stub"
     roadmap_impl: str = "stub"
     learning_impl: str = "stub"

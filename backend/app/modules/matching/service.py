@@ -89,7 +89,10 @@ class MatchingService:
 
         lead_profile = self._to_lead_profile(lead)
         snapshot_hash = lead_snapshot_hash(
-            lead_profile, DEFAULT_DATASET_VERSION, payload.weights_profile
+            lead_profile,
+            DEFAULT_DATASET_VERSION,
+            payload.weights_profile,
+            "llm" if settings.matching_llm_explain else "template",
         )
 
         if not payload.force:

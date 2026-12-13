@@ -7,7 +7,11 @@ invented here.
 
 from __future__ import annotations
 
-from app.modules.matching.domain.ports import ComponentContribution
+import re
+
+from app.modules.matching.domain.ports import ComponentContribution, RankedCandidate
+
+NUMBERS_RE = re.compile(r"\d+")
 
 COMPONENT_NAMES: dict[str, str] = {
     "semantic": "смысловое соответствие",
@@ -20,6 +24,57 @@ COMPONENT_NAMES: dict[str, str] = {
 }
 
 _NO_DATA = "не хватает данных для оценки"
+
+
+def allowed_numbers(candidate: RankedCandidate) -> set[str]:
+    """Digit runs a rationale may contain: those already in component details plus
+    the derived percentages. This mirrors SelfChecker._rationale_numbers_only_from_details
+    exactly, so a rewritten rationale can never break self-check #6.
+
+    The duplicated computation is intentional and pinned by a test; see
+    ``app/modules/matching/infra/self_check.py``.
+    """
+    details_text = " ".join(
+        detail for component in candidate.components for detail in component.details
+    )
+    allowed = set(NUMBERS_RE.findall(details_text))
+    # Percentages are derived from contributions/score, not raw data; they are
+    # expected in a rationale and therefore allowed explicitly.
+    allowed |= {
+        str(round(component.contribution / candidate.score * 100))
+        for component in candidate.components
+        if candidate.score > 0
+    }
+    return allowed
+
+
+def rationale_facts(candidate: RankedCandidate) -> dict:
+    """Everything a rationale writer may talk about — no new numbers, no raw data.
+
+    Deliberately excludes ``score``, ``fit``, ``confidence`` and any raw float:
+    the model must only reuse digits that are already in ``details`` or the
+    derived ``share_pct``.
+    """
+    ordered = sorted(candidate.components, key=lambda item: (-item.contribution, item.key))
+    components = []
+    for component in ordered:
+        share_pct = (
+            round(component.contribution / candidate.score * 100) if candidate.score > 0 else 0
+        )
+        components.append(
+            {
+                "name": COMPONENT_NAMES.get(component.key, component.key),
+                "share_pct": share_pct,
+                "details": list(component.details),
+            }
+        )
+    return {
+        "rank": candidate.rank,
+        "components": components,
+        "pros": list(candidate.pros),
+        "cons": list(candidate.cons),
+        "warnings": list(candidate.warnings),
+    }
 
 
 class Explainer:

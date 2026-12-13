@@ -5,6 +5,9 @@ diversify → explain → self-check. Extraction is an optional pre-normalize st
 the LLM answer only adds validated facts and every failure degrades to rules, so
 the engine remains deterministic: no wall-clock or stochastic sources. The data
 snapshot date is taken from ``availability.as_of`` (with a fallback from the data).
+Explanation has an optional rationale rewrite: one batched LLM call may restate
+already-computed facts from a whitelist, but it cannot change any score, rank,
+component, warning, pros/cons or counterfactual — only the rationale text.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from app.modules.matching.domain.ports import (
     MatchingResult,
     MatchingRun,
     RankedCandidate,
+    RationaleWriterPort,
     RejectedCandidate,
     StageTiming,
     lead_snapshot_hash,
@@ -50,9 +54,11 @@ class RuleHybridEngine:
         self,
         dataset_version: str = DEFAULT_DATASET_VERSION,
         enricher: LeadEnricherPort | None = None,
+        rationale_writer: RationaleWriterPort | None = None,
     ) -> None:
         self.dataset_version = dataset_version
         self.enricher = enricher or RulesLeadEnricher()
+        self.rationale_writer = rationale_writer
         self.normalizer = Normalizer()
         self.hard_filter = HardFilter()
         self.similarity = CharNgramSimilarity()
@@ -157,8 +163,29 @@ class RuleHybridEngine:
         for item in selected:
             item.rationale = self.explainer.rationale(item.components, item.score, item.warnings)
             item.pros, item.cons = self.explainer.pros_and_cons(item.components, item.warnings)
+            item.meta["rationale_source"] = "template"
+        explain_meta = {"source": "template", "model": "", "rewritten": 0, "dropped": []}
+        if self.rationale_writer is not None and selected:
+            rewrite = await self.rationale_writer.rewrite(selected)
+            for item in selected:
+                text = rewrite.rationales.get(item.rank)
+                if text:
+                    item.rationale = text
+                    item.meta["rationale_source"] = "llm"
+            explain_meta = {
+                "source": rewrite.source,
+                "model": rewrite.model,
+                "rewritten": len(rewrite.rationales),
+                "dropped": list(rewrite.dropped),
+            }
         self._counterfactuals(effective, candidates, selected, rejected, weights)
-        stages.append(StageTiming("explain", self._ms(t5), {"explained": len(selected)}))
+        stages.append(
+            StageTiming(
+                "explain",
+                self._ms(t5),
+                {"explained": len(selected), "rewritten": explain_meta["rewritten"]},
+            )
+        )
 
         t6 = time.perf_counter()
         run = MatchingRun(
@@ -185,11 +212,15 @@ class RuleHybridEngine:
                 "accepted": list(enrichment.accepted),
                 "dropped": list(enrichment.dropped),
             },
+            explain=explain_meta,
         )
         result = MatchingResult(run=run, candidates=selected, rejected=rejected)
         result.run.self_check = self.self_checker.check(result)
         result.run.lead_snapshot_hash = lead_snapshot_hash(
-            lead, self.dataset_version, weights_profile
+            lead,
+            self.dataset_version,
+            weights_profile,
+            explain_source="llm" if self.rationale_writer is not None else "template",
         )
         stages.append(
             StageTiming(
