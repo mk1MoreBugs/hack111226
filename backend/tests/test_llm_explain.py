@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from app.core.llm import GigaChatClient
+from app.modules.matching.domain.ports import lead_snapshot_hash
 from app.modules.matching.infra.engine import RuleHybridEngine
 from app.modules.matching.infra.explainer import Explainer, allowed_numbers
 from app.modules.matching.infra.llm.explain import (
@@ -264,3 +265,34 @@ async def test_no_writer_means_no_http_and_template_metadata(candidates) -> None
         "dropped": [],
     }
     assert all(item.meta["rationale_source"] == "template" for item in result.candidates)
+
+
+@pytest.mark.asyncio
+async def test_snapshot_hash_reflects_missing_key(candidates) -> None:
+    """Флаг без ключа не должен выдавать себя за LLM.
+
+    Иначе ключ, добавленный позже, не изменит lead_snapshot_hash и API вернёт
+    ранее сохранённый шаблонный прогон из кэша идемпотентности.
+    """
+    writer = LlmRationaleWriter(
+        GigaChatClient(api_key=None, api_url=API_URL, model=MODEL), MODEL
+    )
+    engine = RuleHybridEngine(rationale_writer=writer)
+    lead = _lead()
+
+    result = await engine.rank(lead, candidates, top_n=TOP_N)
+
+    assert writer.available is False
+    assert writer.source_token == "template"
+    # Ключ появился → токен с моделью, поэтому давние записи с 'llm' не совпадут
+    # и прогон пересчитается с реальными обоснованиями.
+    assert _client(lambda request: _completion("[]")).api_key is not None
+    ready = LlmRationaleWriter(_client(lambda request: _completion("[]")), MODEL)
+    assert ready.source_token == f"llm:{MODEL}"
+    assert result.run.explain["source"] == "template"
+    assert result.run.lead_snapshot_hash == lead_snapshot_hash(
+        lead, engine.dataset_version, "balanced", explain_source="template"
+    )
+    assert result.run.lead_snapshot_hash != lead_snapshot_hash(
+        lead, engine.dataset_version, "balanced", explain_source="llm"
+    )

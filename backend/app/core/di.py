@@ -1,3 +1,6 @@
+import logging
+from functools import lru_cache
+
 from app.core.config import settings
 from app.core.llm import GigaChatClient
 from app.modules.diagnostic.domain.ports import (
@@ -26,6 +29,19 @@ from app.modules.matching.infra.llm.extraction import (
 from app.modules.matching.infra.stub import StubReputation
 from app.modules.roadmap.domain.ports import RoadmapBuilderPort
 from app.modules.roadmap.infra.stub import TemplateRoadmapBuilder
+
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _warn_matching_llm_without_key() -> None:
+    """One loud line instead of a silent fallback to rules/templates."""
+    logger.warning(
+        "matching LLM is enabled (extract=%s, explain=%s) but GIGA_API_KEY is empty: "
+        "the engine keeps deterministic rules and template rationales",
+        settings.matching_llm_extract,
+        settings.matching_llm_explain,
+    )
 
 
 def make_llm_provider() -> LLMProviderPort:
@@ -57,6 +73,10 @@ _EXTRACTION_CACHE = ExtractionCache()  # process-local: survives per-request eng
 
 
 def make_matching_engine() -> MatchingEnginePort:
+    if (settings.matching_llm_extract or settings.matching_llm_explain) and not (
+        settings.giga_api_key
+    ):
+        _warn_matching_llm_without_key()
     enricher: LeadEnricherPort | None = None
     if settings.matching_llm_extract:
         enricher = LlmLeadEnricher(

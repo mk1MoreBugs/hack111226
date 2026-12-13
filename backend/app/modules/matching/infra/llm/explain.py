@@ -122,6 +122,16 @@ class LlmRationaleWriter:
         self.client = client
         self.model = model
 
+    @property
+    def available(self) -> bool:
+        """Ключ есть — запрос реально уйдёт; иначе обоснования останутся шаблонными."""
+        return bool(self.client.api_key)
+
+    @property
+    def source_token(self) -> str:
+        """Метка для lead_snapshot_hash: модель входит, чтобы её смена не вернула кэш."""
+        return f"llm:{self.model}" if self.available else "template"
+
     async def rewrite(self, candidates: list[RankedCandidate]) -> RationaleRewrite:
         if not candidates:
             return RationaleRewrite()

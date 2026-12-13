@@ -68,6 +68,13 @@ class RuleHybridEngine:
         self.explainer = Explainer()
         self.self_checker = SelfChecker()
 
+    def _explain_source(self) -> str:
+        """Токен для lead_snapshot_hash: шаблон, либо ``llm:<модель>``."""
+        writer = self.rationale_writer
+        if writer is None:
+            return "template"
+        return str(getattr(writer, "source_token", "llm"))
+
     async def rank(
         self,
         lead: LeadProfile,
@@ -220,7 +227,7 @@ class RuleHybridEngine:
             lead,
             self.dataset_version,
             weights_profile,
-            explain_source="llm" if self.rationale_writer is not None else "template",
+            explain_source=self._explain_source(),
         )
         stages.append(
             StageTiming(

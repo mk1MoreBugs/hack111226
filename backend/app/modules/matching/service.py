@@ -76,6 +76,22 @@ class MatchingService:
         self.user = user
         self.repo = MatchingRepository(session)
 
+    @staticmethod
+    def _llm_ready(enabled: bool) -> bool:
+        """Флаг сам по себе ничего не даёт: без ключа движок остаётся детерминированным.
+
+        От этого зависит lead_snapshot_hash, иначе после появления ключа API вернул бы
+        ранее сохранённый шаблонный прогон из кэша идемпотентности.
+        """
+        return bool(enabled and settings.giga_api_key)
+
+    @staticmethod
+    def _explain_source_token() -> str:
+        """Совпадает с engine._explain_source: шаблон, либо ``llm:<модель>``."""
+        if not MatchingService._llm_ready(settings.matching_llm_explain):
+            return "template"
+        return f"llm:{settings.giga_model}"
+
     # -- matching -----------------------------------------------------------
 
     async def generate_matching(
@@ -92,7 +108,7 @@ class MatchingService:
             lead_profile,
             DEFAULT_DATASET_VERSION,
             payload.weights_profile,
-            "llm" if settings.matching_llm_explain else "template",
+            self._explain_source_token(),
         )
 
         if not payload.force:
@@ -211,7 +227,7 @@ class MatchingService:
             target_kpis=lead.target_kpis or [],
             diagnostic_profile=lead.diagnostic_profile or {},
             customer_org_name=None,
-            extraction_source="llm" if settings.matching_llm_extract else "rules",
+            extraction_source="llm" if self._llm_ready(settings.matching_llm_extract) else "rules",
         )
 
     def _to_candidate_profile(
