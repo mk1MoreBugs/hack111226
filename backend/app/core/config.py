@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     yandexgpt_api_url: str | None = None
     yandexgpt_api_key: str | None = None
 
+    # Polza.ai (OpenAI-compatible gateway) — суммаризация ТЗ и подбор ИИ-технологий.
+    # Без ключа запросы не уходят, диагностика остаётся на детерминированной схеме.
+    giga_api_key: str | None = None
+    giga_api_url: str = "https://polza.ai/api/v1"
+    giga_model: str = "sber/gigachat-4-37b-a3"
+
     @field_validator("database_url", mode="before")
     @classmethod
     def _ensure_asyncpg_driver(cls, value: object) -> object:

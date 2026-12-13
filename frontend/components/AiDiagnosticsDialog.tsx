@@ -31,17 +31,24 @@ import { emitLeadSaved } from "@/lib/events";
 import { money } from "@/lib/format";
 import { publishLeadInDb, saveDiagnosticLead, type SavedLead } from "@/lib/leads";
 import {
+  applyDiagnosticSummary,
   buildDiagnosticResult,
   DIAGNOSTIC_QUESTIONS,
   type DiagnosticAnswers,
   type DiagnosticResult,
 } from "@/lib/diagnostics";
+import { fetchDiagnosticSummary } from "@/lib/diagnosticsSummary";
 import { FIRST_QUESTION_BY_ROLE, roleFromPathname, type DemoRole } from "@/lib/diagnosticsRoles";
 import type { LeadStatus } from "@/lib/types";
 import { contrastOn, tonal, useTokens } from "@/lib/theme";
 import { scalePx } from "@/lib/layout";
 
 type Phase = "chat" | "analyzing" | "result";
+
+/** Минимум, который пользователь видит экран анализа: мгновенный ответ выглядит как сбой. */
+const ANALYZING_MIN_MS = 900;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 interface ChatMessage {
   author: "bot" | "user";
@@ -88,7 +95,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
   const [snack, setSnack] = React.useState<string | null>(null);
   const chatRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const analysingTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Шаг, ответ на который уже принят: защищает от двойного клика по снипету и клика + Enter. */
   const answeredStep = React.useRef<number | null>(null);
 
@@ -96,23 +102,21 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, phase]);
 
-  React.useEffect(() => {
-    return () => {
-      if (analysingTimer.current) clearTimeout(analysingTimer.current);
-    };
-  }, []);
-
   const question = questions[Math.min(step, questions.length - 1)];
   const answeredCount = Object.keys(answers).length;
   const progress = phase === "chat" ? (answeredCount / questions.length) * 100 : 100;
   const sent = saved?.lead.status === "published";
 
-  const finishConversation = (finalAnswers: DiagnosticAnswers) => {
+  const finishConversation = async (finalAnswers: DiagnosticAnswers) => {
     setPhase("analyzing");
-    analysingTimer.current = setTimeout(() => {
-      setResult(buildDiagnosticResult(finalAnswers));
-      setPhase("result");
-    }, 1400);
+    // Запрос к LLM уходит на FastAPI; `null` — модель недоступна или ответила не 2xx,
+    // тогда остаётся детерминированный результат (старая схема).
+    const [summary] = await Promise.all([
+      fetchDiagnosticSummary(finalAnswers),
+      pause(ANALYZING_MIN_MS),
+    ]);
+    setResult(applyDiagnosticSummary(buildDiagnosticResult(finalAnswers), summary));
+    setPhase("result");
   };
 
   const submitAnswer = (raw: string) => {
@@ -132,7 +136,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
       setMessages((prev) => [...prev, { author: "bot", text: prompt(step + 1) }]);
       window.requestAnimationFrame(() => inputRef.current?.focus());
     } else {
-      finishConversation(nextAnswers);
+      void finishConversation(nextAnswers);
     }
   };
 
@@ -249,32 +253,34 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 </Box>
               ))}
 
-              <Stack
-                direction="row"
-                sx={{
-                  justifyContent: "center",
-                  flexWrap: "wrap",
-                  gap: 1.25,
-                  pt: 0.5,
-                }}
-              >
-                {/* Снипет — готовый ответ: клик уходит тем же путём, что Enter и кнопка отправки. */}
-                {question.suggestions.map((s) => (
-                  <Chip
-                    key={s}
-                    label={s}
-                    variant="outlined"
-                    onClick={() => submitAnswer(s)}
-                    sx={{
-                      cursor: "pointer",
-                      borderColor: alpha(tokens.primary, 0.4),
-                      fontSize: "0.8625rem",
-                      height: "auto",
-                      "& .MuiChip-label": { px: 1.5, py: 0.95 },
-                    }}
-                  />
-                ))}
-              </Stack>
+              {question.suggestions.length > 0 && (
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "center",
+                    flexWrap: "wrap",
+                    gap: 1.25,
+                    pt: 0.5,
+                  }}
+                >
+                  {/* Снипет — готовый ответ: клик уходит тем же путём, что Enter и кнопка отправки. */}
+                  {question.suggestions.map((s) => (
+                    <Chip
+                      key={s}
+                      label={s}
+                      variant="outlined"
+                      onClick={() => submitAnswer(s)}
+                      sx={{
+                        cursor: "pointer",
+                        borderColor: alpha(tokens.primary, 0.4),
+                        fontSize: "0.8625rem",
+                        height: "auto",
+                        "& .MuiChip-label": { px: 1.5, py: 0.95 },
+                      }}
+                    />
+                  ))}
+                </Stack>
+              )}
             </Box>
           )}
 
@@ -285,7 +291,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                Подбираю ИИ-технологии под боль и цель, собираю KPI, черновик ТЗ и бюджет внедрения
+                Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект, суммаризирую ТЗ
               </Typography>
             </Stack>
           )}
@@ -367,7 +373,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 </Stack>
               </ResultSection>
 
-              <ResultSection title="Целевые KPI (вес приёмки)">
+              <ResultSection title="Целевые KPI">
                 <Stack spacing={1}>
                   {result.targetKpis.map((kpi) => (
                     <Stack key={kpi.code} direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -375,16 +381,13 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                       <Typography variant="body2" sx={{ flex: 1 }}>
                         {kpi.name}: <b>{kpi.target} {kpi.unit === "f1" ? "(F1)" : kpi.unit}</b>
                       </Typography>
-                      {typeof kpi.weight === "number" && (
-                        <Chip size="small" label={`вес ${(kpi.weight * 100).toFixed(0)}%`} sx={{ bgcolor: tokens.surfaceContainerHigh }} />
-                      )}
                     </Stack>
                   ))}
                 </Stack>
               </ResultSection>
 
               <ResultSection title="Ожидаемый эффект">
-                <Typography variant="body2">{result.kpiText}</Typography>
+                <Typography variant="body2">{result.expectedEffect}</Typography>
               </ResultSection>
 
               <ResultSection title="Черновик ТЗ">
@@ -410,7 +413,9 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
           {phase === "chat" && (
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение.
+                {question.suggestions.length > 0
+                  ? "Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение."
+                  : "Здесь ответ только своими словами: напишите и нажмите Enter. Если добавить нечего — отправьте «Нет»."}
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
                 <TextField

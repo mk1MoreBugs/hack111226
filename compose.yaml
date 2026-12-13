@@ -79,6 +79,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://postgres:postgres@db:5432/app}
       # Опрос файлов: надёжный reload для bind-mount на Docker Desktop (Win/macOS).
       WATCHFILES_FORCE_POLLING: "true"
+      # Polza.ai (GigaChat): суммаризация ТЗ, ИИ-технологий, KPI и эффекта. Без ключа
+      # диагностика остаётся на детерминированной схеме.
+      GIGA_API_KEY: ${GIGA_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:

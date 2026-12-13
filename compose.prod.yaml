@@ -52,6 +52,8 @@ services:
       # Браузер обращается к API с публичного адреса фронта, поэтому origin
       # нужно перечислить явно (JSON-массив), иначе CORS заблокирует запросы.
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080"]}
+      # Polza.ai (GigaChat): суммаризация ТЗ, ИИ-технологий, KPI и эффекта.
+      GIGA_API_KEY: ${GIGA_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:
