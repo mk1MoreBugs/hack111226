@@ -1,4 +1,9 @@
+import re
+
 from app.modules.diagnostic.domain.ports import DiagnosticProfile, Message
+
+# «иб» как аббревиатура: без границ слова матчится внутри «ошибки», «гибкий».
+_IB_PATTERN = re.compile(r"(?<![а-яё])иб(?![а-яё])")
 
 QUESTIONS = [
     "Кто вы в компании и за что отвечаете? (финансовый, операционный или коммерческий директор)",
@@ -97,12 +102,12 @@ def _parse_constraints(text: str) -> dict:
     compliance = []
     if "152" in t or "персональн" in t or "пдн" in t:
         compliance.append("152-ФЗ")
-    if "иб" in t or "безопасн" in t:
+    if _IB_PATTERN.search(t) or "безопасн" in t:
         compliance.append("ИБ")
     if "on-prem" in t or "контур" in t or "сервер" in t:
         compliance.append("on-premise")
-    sensitive = ("обезлич", "аноним", "персональн", "152")
-    anonymization = "required" if any(key in t for key in sensitive) else "optional"
+    # Обезличивание запрашивают отдельно: 152-ФЗ и ПДн сами по себе его не требуют.
+    anonymization = "required" if ("обезлич" in t or "аноним" in t) else "optional"
     return {"data_formats": formats, "compliance": compliance, "anonymization": anonymization}
 
 
