@@ -293,7 +293,11 @@ class DiagnosticService:
             raise PermissionDeniedError("Нет доступа к этой заявке")
         if lead.status != "draft":
             raise ConflictError("Менять можно только черновик заявки")
-        for field, value in payload.model_dump(exclude_unset=True).items():
+        changes = payload.model_dump(exclude_unset=True)
+        draft_tz = changes.pop("draft_tz", None)
+        if draft_tz is not None:
+            lead.diagnostic_profile = {**(lead.diagnostic_profile or {}), "draft_tz": draft_tz}
+        for field, value in changes.items():
             setattr(lead, field, value)
         await self.repo.update_lead(lead)
         await self.session.commit()

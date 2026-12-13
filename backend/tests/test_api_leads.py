@@ -104,3 +104,36 @@ async def test_performer_feed_contains_active_leads_from_every_customer(
     assert "Задача первого заказчика в подборе" in titles, "задача в статусе matching не видна"
     assert "Задача второго заказчика с исполнителем" in titles, "задача в статусе awarded не видна"
     assert "Черновик второго заказчика" not in titles, "черновик попал в ленту исполнителя"
+
+
+async def test_customer_edits_draft_tz_in_saved_lead(
+    api_data, api_client, db_session
+) -> None:
+    """Сценарий демо: заказчик открывает черновик и правит в нём «Черновик ТЗ»."""
+    draft = Lead(
+        customer_organization_id=api_data["customer_org_id"],
+        customer_user_id=api_data["owner_id"],
+        status="draft",
+        title="Черновик с правкой ТЗ",
+        industry="ритейл",
+        pain="Заказчик хочет уточнить ТЗ перед публикацией.",
+        budget=Decimal("120000.00"),
+        constraints={},
+        baseline={},
+        target_kpis=[],
+        diagnostic_profile={"draft_tz": "Старый текст ТЗ", "industry": "ритейл"},
+        generated_by="ai_stub",
+    )
+    db_session.add(draft)
+    await db_session.commit()
+
+    response = await api_client.patch(
+        f"{API}/customer/leads/{draft.id}",
+        headers=_headers(api_data["owner_id"]),
+        json={"draft_tz": "Новый текст ТЗ из модалки заявки"},
+    )
+
+    assert response.status_code == 200, response.text
+    profile = response.json()["diagnostic_profile"]
+    assert profile["draft_tz"] == "Новый текст ТЗ из модалки заявки"
+    assert profile["industry"] == "ритейл", "правка ТЗ затёрла остальной профиль заявки"

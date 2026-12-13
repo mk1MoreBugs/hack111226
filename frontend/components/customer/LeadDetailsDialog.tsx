@@ -5,15 +5,18 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import PublishedWithChangesRoundedIcon from "@mui/icons-material/PublishedWithChangesRounded";
 import PersonSearchRoundedIcon from "@mui/icons-material/PersonSearchRounded";
+import SaveRoundedIcon from "@mui/icons-material/SaveRounded";
 import { alpha } from "@mui/material/styles";
 import { LeadStatusChip, ToneChip } from "@/components/market";
 import { ImplementationRoadmap } from "./ImplementationRoadmap";
@@ -37,6 +40,7 @@ export function LeadDetailsDialog({
   onClose,
   onSend,
   onMatch,
+  onSaveDraftTz,
 }: {
   lead: Lead | null;
   assignedTo: string | null;
@@ -45,6 +49,8 @@ export function LeadDetailsDialog({
   onClose: () => void;
   onSend: (lead: Lead) => void;
   onMatch: (lead: Lead) => void;
+  /** Сохраняет отредактированный «Черновик ТЗ» и возвращает заявку с новым профилем. */
+  onSaveDraftTz: (lead: Lead, draftTz: string) => Promise<Lead>;
 }) {
   const tokens = useTokens();
   const technologies = React.useMemo(() => readTechnologies(lead?.diagnostic_profile), [lead]);
@@ -53,6 +59,34 @@ export function LeadDetailsDialog({
   const goal = asText(profile.goal);
   const draftTz = asText(profile.draft_tz);
   const baselineCurrent = asText(lead?.baseline?.current) || asText(lead?.baseline?.process);
+
+  // Состояние живёт в пределах открытой заявки: родитель ремонтирует диалог по `key={lead.id}`.
+  const [draftText, setDraftText] = React.useState(draftTz);
+  const [savingDraft, setSavingDraft] = React.useState(false);
+
+  const draftEditable = lead?.status === "draft";
+  const draftDirty = draftEditable && draftText.trim() !== draftTz;
+
+  const saveDraftTz = async (): Promise<Lead | null> => {
+    if (!lead) return null;
+    if (!draftDirty) return lead;
+    setSavingDraft(true);
+    try {
+      const updated = await onSaveDraftTz(lead, draftText.trim());
+      setDraftText(asText(updated.diagnostic_profile?.draft_tz));
+      return updated;
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  /** Отправка публикует заявку: несохранённую правку ТЗ сначала записываем, чтобы она не потерялась. */
+  const sendLead = async () => {
+    const updated = await saveDraftTz();
+    if (!updated) return;
+    onSend(updated);
+    onClose();
+  };
 
   return (
     <Dialog open={lead !== null} onClose={onClose} maxWidth="sm" fullWidth>
@@ -155,16 +189,52 @@ export function LeadDetailsDialog({
               </Stack>
             )}
 
-            {draftTz && (
-              <Stack spacing={0.5}>
+            {(draftTz || draftEditable) && (
+              <Stack spacing={0.75}>
                 <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.4 }}>
                   Черновик ТЗ
                 </Typography>
-                <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
-                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
-                    {draftTz}
-                  </Typography>
-                </Box>
+                {draftEditable ? (
+                  <>
+                    <TextField
+                      fullWidth
+                      multiline
+                      minRows={6}
+                      maxRows={18}
+                      value={draftText}
+                      onChange={(event) => setDraftText(event.target.value)}
+                      placeholder="Цель, процесс, данные, технологии, критерий приёмки — в свободной форме"
+                      helperText="Правьте текст, пока заявка в черновиках: изменения уйдут в заявку при сохранении."
+                      sx={{
+                        "& .MuiOutlinedInput-root": {
+                          alignItems: "flex-start",
+                          borderRadius: 3,
+                          bgcolor: tokens.surfaceContainer,
+                          fontSize: "0.9rem",
+                          lineHeight: 1.55,
+                        },
+                      }}
+                    />
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      startIcon={
+                        savingDraft ? <CircularProgress size={16} color="inherit" /> : <SaveRoundedIcon />
+                      }
+                      disabled={!draftDirty || savingDraft}
+                      onClick={() => void saveDraftTz()}
+                      sx={{ alignSelf: "flex-start" }}
+                    >
+                      Сохранить черновик ТЗ
+                    </Button>
+                  </>
+                ) : (
+                  <Box sx={{ p: 1.5, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
+                    <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                      {draftTz}
+                    </Typography>
+                  </Box>
+                )}
               </Stack>
             )}
           </Stack>
@@ -175,11 +245,11 @@ export function LeadDetailsDialog({
         {lead?.status === "draft" && (
           <Button
             variant="contained"
-            startIcon={<PublishedWithChangesRoundedIcon />}
-            onClick={() => {
-              onSend(lead);
-              onClose();
-            }}
+            startIcon={
+              savingDraft ? <CircularProgress size={18} color="inherit" /> : <PublishedWithChangesRoundedIcon />
+            }
+            disabled={savingDraft}
+            onClick={() => void sendLead()}
           >
             Отправить заявку
           </Button>

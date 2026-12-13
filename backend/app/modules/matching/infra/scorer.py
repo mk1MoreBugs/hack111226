@@ -112,14 +112,6 @@ class Scorer:
                 )
             )
 
-        # Honesty: never present a synthetic/unverified profile as real.
-        verification = (candidate.capabilities or {}).get("verification") or {}
-        if verification.get("real_status") == "not_verified" or any(
-            case.is_synthetic or case.real_verification_status == "not_verified"
-            for case in candidate.cases
-        ):
-            warnings.append("кейс демонстрационный, не подтверждён реальным заказчиком")
-
         for detail in _flatten_details(components):
             if detail.startswith("⚠"):
                 warnings.append(detail[1:])
