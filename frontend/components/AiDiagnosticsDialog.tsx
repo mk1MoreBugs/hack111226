@@ -191,12 +191,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
         maxWidth="md"
         fullWidth
         aria-labelledby="ai-diagnostics-title"
-        sx={{
-          // Кнопки модалки ниже ровно в 1.25 раза (44px → 35px, small 30px → 24px):
-          // плотнее футер, больше места результату. Остальной интерфейс не затронут.
-          "& .MuiButton-root": { minHeight: 35, py: 0.5, lineHeight: 1.4 },
-          "& .MuiButton-sizeSmall": { minHeight: 24, py: 0.25 },
-        }}
       >
         <Box
           onKeyDown={handleDialogKeyDown}
@@ -229,7 +223,12 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
               </Typography>
             </Box>
             {phase === "result" && (
-              <Button size="small" startIcon={<RestartAltRoundedIcon />} onClick={resetDialog}>
+              <Button
+                size="small"
+                startIcon={<RestartAltRoundedIcon />}
+                onClick={resetDialog}
+                sx={{ minHeight: 24, py: 0.25 }}
+              >
                 Заново
               </Button>
             )}
@@ -492,6 +491,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 startIcon={saving === "draft" ? <CircularProgress size={18} color="inherit" /> : <SaveRoundedIcon />}
                 disabled={saving !== null || saved !== null}
                 onClick={() => void handleSave("draft")}
+                sx={{ py: 1.2 }}
               >
                 {saved ? "Черновик сохранён" : "Сохранить черновик"}
               </Button>
@@ -501,10 +501,11 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 startIcon={saving === "published" ? <CircularProgress size={18} color="inherit" /> : <SendRoundedIcon />}
                 disabled={saving !== null || sent}
                 onClick={() => void handleSave("published")}
+                sx={{ py: 1.2 }}
               >
                 {sent ? "Заявка отправлена" : "Отправить заявку"}
               </Button>
-              <Button onClick={onClose} sx={{ flexShrink: 0 }}>
+              <Button onClick={onClose} sx={{ flexShrink: 0, minHeight: 35, py: 0.5 }}>
                 Закрыть
               </Button>
             </Stack>
