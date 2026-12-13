@@ -6,6 +6,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.di import make_matching_engine, make_reputation
 from app.core.errors import NotFoundError, PermissionDeniedError
 from app.core.models import (
@@ -207,6 +208,7 @@ class MatchingService:
             target_kpis=lead.target_kpis or [],
             diagnostic_profile=lead.diagnostic_profile or {},
             customer_org_name=None,
+            extraction_source="llm" if settings.matching_llm_extract else "rules",
         )
 
     def _to_candidate_profile(

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     diagnostic_agent_impl: str = "stub"  # stub | llm
     llm_provider: str = "gigachat"  # gigachat | yandexgpt
     matching_engine_impl: str = "stub"
+    # LLM-извлечение фактов лида (системы/отрасль/срок) выключено по умолчанию:
+    # без `giga_api_key` движок остаётся полностью детерминированным на правилах.
+    matching_llm_extract: bool = False
     reputation_impl: str = "stub"
     roadmap_impl: str = "stub"
     learning_impl: str = "stub"

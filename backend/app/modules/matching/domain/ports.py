@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
-ALGORITHM_VERSION = "rule-hybrid-v3"
+ALGORITHM_VERSION = "rule-hybrid-v4"
 DEFAULT_DATASET_VERSION = "synthetic-ai-implementers-10-v2"
 
 COMPONENT_KEYS: tuple[str, ...] = (
@@ -26,6 +26,21 @@ COMPONENT_KEYS: tuple[str, ...] = (
 
 
 @dataclass
+class LeadEnrichment:
+    """Facts extracted from the lead text; every one is backed by a source span."""
+
+    systems: list[str] = field(default_factory=list)
+    industry: str = ""
+    deadline_days: int | None = None
+    source: str = "rules"  # rules | llm | cache
+    model: str = ""
+    prompt_version: str = ""
+    cache_hit: bool = False
+    accepted: list[str] = field(default_factory=list)
+    dropped: list[dict] = field(default_factory=list)
+
+
+@dataclass
 class LeadProfile:
     lead_id: uuid.UUID
     title: str
@@ -37,6 +52,11 @@ class LeadProfile:
     target_kpis: list[dict] = field(default_factory=list)
     diagnostic_profile: dict = field(default_factory=dict)
     customer_org_name: str | None = None
+    # Requested source: rules | llm. It is part of the snapshot hash, so enabling
+    # the LLM invalidates the idempotency key instead of reusing rule output.
+    extraction_source: str = "rules"
+    # Filled by the engine; never trusted blindly — only validated facts are merged.
+    enrichment: LeadEnrichment = field(default_factory=LeadEnrichment)
 
 
 @dataclass
@@ -130,6 +150,7 @@ class MatchingRun:
     weights_profile: str
     stages: list[StageTiming] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
+    extraction: dict = field(default_factory=dict)
     self_check: SelfCheckReport = field(default_factory=SelfCheckReport)
 
 
@@ -156,6 +177,7 @@ def lead_snapshot_hash(lead: LeadProfile, dataset_version: str, weights_profile:
             "baseline": lead.baseline,
             "target_kpis": lead.target_kpis,
             "diagnostic_profile": lead.diagnostic_profile,
+            "extraction_source": lead.extraction_source,
         }
     )
     return sha256_hex(snapshot, dataset_version, weights_profile)
@@ -169,6 +191,10 @@ class MatchingEnginePort(Protocol):
         top_n: int = 5,
         weights_profile: str = "balanced",
     ) -> MatchingResult: ...
+
+
+class LeadEnricherPort(Protocol):
+    async def enrich(self, lead: LeadProfile) -> LeadEnrichment: ...
 
 
 class ReputationPort(Protocol):

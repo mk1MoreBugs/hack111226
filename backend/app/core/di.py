@@ -1,16 +1,22 @@
 from app.core.config import settings
+from app.core.llm import GigaChatClient
 from app.modules.diagnostic.domain.ports import (
     DiagnosticAgentPort,
     DiagnosticSummaryPort,
     LLMProviderPort,
 )
-from app.modules.diagnostic.infra.giga import GigaChatClient, GigaChatDiagnosticSummarizer
+from app.modules.diagnostic.infra.giga import GigaChatDiagnosticSummarizer
 from app.modules.diagnostic.infra.llm import GigaChatProvider, LlmDiagnosticAgent, YandexGPTProvider
 from app.modules.diagnostic.infra.stub import StubDiagnosticAgent
 from app.modules.learning.domain.ports import LearningRecommendationPort
 from app.modules.learning.infra.stub import StubLearningRecommender
 from app.modules.matching.domain.ports import MatchingEnginePort, ReputationPort
 from app.modules.matching.infra.engine import RuleHybridEngine
+from app.modules.matching.infra.llm.extraction import (
+    ExtractionCache,
+    LlmLeadEnricher,
+    RulesLeadEnricher,
+)
 from app.modules.matching.infra.stub import StubReputation
 from app.modules.roadmap.domain.ports import RoadmapBuilderPort
 from app.modules.roadmap.infra.stub import TemplateRoadmapBuilder
@@ -41,8 +47,24 @@ def make_diagnostic_summarizer() -> DiagnosticSummaryPort:
     )
 
 
+_EXTRACTION_CACHE = ExtractionCache()  # process-local: survives per-request engine construction
+
+
 def make_matching_engine() -> MatchingEnginePort:
-    return RuleHybridEngine()
+    if not settings.matching_llm_extract:
+        return RuleHybridEngine()
+    return RuleHybridEngine(
+        enricher=LlmLeadEnricher(
+            client=GigaChatClient(
+                api_key=settings.giga_api_key,
+                api_url=settings.giga_api_url,
+                model=settings.giga_model,
+            ),
+            cache=_EXTRACTION_CACHE,
+            model=settings.giga_model,
+            fallback=RulesLeadEnricher(),
+        )
+    )
 
 
 def make_reputation() -> ReputationPort:
