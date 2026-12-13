@@ -12,6 +12,7 @@ import math
 import httpx
 import pytest
 
+import app.modules.matching.infra.llm.extraction as extraction_module
 from app.core.llm import GigaChatClient
 from app.modules.matching.infra.engine import RuleHybridEngine, apply_enrichment
 from app.modules.matching.infra.llm.extraction import (
@@ -103,6 +104,54 @@ async def test_span_must_be_verbatim() -> None:
 
 
 @pytest.mark.asyncio
+async def test_system_value_must_sit_inside_its_span() -> None:
+    """A real-looking span must not be borrowed for a different system."""
+    answer = (
+        '{"systems": [{"value": "crm", "source_span": "внедряли amocrm"}, '
+        '{"value": "amoCRM", "source_span": "решение"}]}'
+    )
+    lead = helpers.build_lead("llm-span-value", "Внедряли amoCRM, нужно решение")
+    enricher = LlmLeadEnricher(
+        _client(lambda request: _completion(answer)), ExtractionCache(), MODEL
+    )
+
+    enrichment = await enricher.enrich(lead)
+    # `crm` is only a substring of `amocrm`, and `решение` says nothing about amoCRM.
+    assert enrichment.systems == []
+    assert [record["reason"] for record in enrichment.dropped] == [
+        "value_not_in_span",
+        "value_not_in_span",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_industry_value_must_sit_inside_its_span() -> None:
+    answer = '{"industry": {"value": "финтех", "source_span": "бюджет проекта"}}'
+    lead = helpers.build_lead("llm-industry-span", "Бюджет проекта 300000 рублей")
+    enricher = LlmLeadEnricher(
+        _client(lambda request: _completion(answer)), ExtractionCache(), MODEL
+    )
+
+    enrichment = await enricher.enrich(lead)
+    assert enrichment.industry == ""
+    assert enrichment.dropped[0]["reason"] == "value_not_in_span"
+
+
+@pytest.mark.asyncio
+async def test_deadline_digits_must_sit_inside_its_span() -> None:
+    """`3` inside `300000` is not a deadline."""
+    answer = '{"deadline_days": {"value": 3, "source_span": "300000 рублей"}}'
+    lead = helpers.build_lead("llm-deadline-span", "Бюджет 300000 рублей")
+    enricher = LlmLeadEnricher(
+        _client(lambda request: _completion(answer)), ExtractionCache(), MODEL
+    )
+
+    enrichment = await enricher.enrich(lead)
+    assert enrichment.deadline_days is None
+    assert enrichment.dropped[0]["reason"] == "number_not_in_text"
+
+
+@pytest.mark.asyncio
 async def test_deadline_number_must_be_in_text() -> None:
     month_answer = '{"deadline_days": {"value": 30, "source_span": "за месяц"}}'
     month_lead = helpers.build_lead("llm-month", "Хотим запустить за месяц.")
@@ -181,7 +230,7 @@ async def test_cache_avoids_second_http_call() -> None:
 
 
 @pytest.mark.asyncio
-async def test_cache_key_depends_on_text_and_model() -> None:
+async def test_cache_key_depends_on_text_and_model(monkeypatch) -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -198,6 +247,10 @@ async def test_cache_key_depends_on_text_and_model() -> None:
     assert calls == 2
     text = lead_text(first_lead)
     assert cache_key(text, "model-a") != cache_key(text, "model-b")
+    # The prompt version is part of the key: a prompt change must not reuse answers.
+    baseline = cache_key(text, MODEL)
+    monkeypatch.setattr(extraction_module, "PROMPT_VERSION", "lead-extract-next")
+    assert cache_key(text, MODEL) != baseline
 
 
 @pytest.mark.asyncio

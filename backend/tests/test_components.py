@@ -492,7 +492,8 @@ def test_systems_unknown_lead_systems_are_filtered_to_neutral() -> None:
     )
     systems = _systems_raw(["каталог и прайс"], candidate)
     assert systems.raw == NEUTRAL
-    assert any("⚠системы заявки не указаны" in detail for detail in systems.details)
+    # Specified but unrecognised is a different gap than "not specified at all".
+    assert any("⚠системы заявки не распознаны" in detail for detail in systems.details)
 
 
 # ---------------------------------------------------------------------------
@@ -568,7 +569,7 @@ def test_evidence_metrics_improvement_drives_the_score() -> None:
     weak_component = _component(_score(candidate=weak), "evidence")
 
     assert strong_component.raw > weak_component.raw
-    assert any("подтверждённые результаты" in detail for detail in strong_component.details)
+    assert any("результаты по метрикам" in detail for detail in strong_component.details)
 
 
 def test_evidence_synthetic_case_weighs_less() -> None:

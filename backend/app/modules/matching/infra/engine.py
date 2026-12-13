@@ -398,5 +398,5 @@ def apply_enrichment(lead: LeadProfile, enrichment: LeadEnrichment) -> LeadProfi
 
 
 # Backward-compatible alias: the old stub class name is kept so external wiring
-# that imports RuleBasedMatching keeps working while delegating to the v2 engine.
+# that imports RuleBasedMatching keeps working while delegating to the v4 engine.
 RuleBasedMatching = RuleHybridEngine

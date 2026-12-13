@@ -1,15 +1,17 @@
 """LLM fact extraction for a lead: closed dictionaries plus verbatim source spans.
 
 The model never produces scores. It may only copy facts that are literally
-present in the lead text; every accepted fact carries a ``source_span`` that the
-engine re-checks against the text. Any failure — no key, HTTP error, non-2xx,
-bad JSON, invalid claims — degrades to the deterministic rule enricher with an
-explicit ``source`` label.
+present in the lead text; every accepted fact carries a ``source_span`` that
+the enricher re-checks against the text, and the value itself must sit inside
+that span (a real-looking span cannot be borrowed for an unrelated value).
+Any failure — no key, HTTP error, non-2xx, bad JSON, invalid claims — degrades
+to the deterministic rule enricher with an explicit ``source`` label.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 
 from app.core.llm import GigaChatClient
@@ -113,20 +115,17 @@ def validate_claims(
 ) -> tuple[list[str], str, int | None, list[dict]]:
     """Keep only facts backed by a verbatim span and a closed dictionary.
 
-    Returns ``(systems, industry, deadline_days, dropped)``. Dropped entries are
+    Returns ``(systems, industry, deadline_days, dropped)``. A claim survives
+    only when its ``source_span`` is a literal substring of the lead text AND
+    the claimed value is itself inside that span, so a real-looking span cannot
+    be borrowed to smuggle an unrelated value in. Dropped entries are
     JSON-serialisable records: ``field``, optional ``value`` and ``reason``.
     """
     normalized = prepare_text(text)
-    systems = _valid_systems(claims.get("systems"), normalized)
-    industry = _valid_industry(claims.get("industry"), normalized)
-    deadline = _valid_deadline(claims.get("deadline_days"), normalized)
-    dropped = _optional_dropped(claims.get("systems"), normalized)
-    for record in (
-        _industry_dropped(claims.get("industry"), normalized),
-        _deadline_dropped(claims.get("deadline_days"), normalized),
-    ):
-        if record is not None:
-            dropped.append(record)
+    systems, dropped = _systems_claims(claims.get("systems"), normalized)
+    industry, industry_drop = _industry_claim(claims.get("industry"), normalized)
+    deadline, deadline_drop = _deadline_claim(claims.get("deadline_days"), normalized)
+    dropped.extend(record for record in (industry_drop, deadline_drop) if record is not None)
     return systems, industry, deadline, dropped
 
 
@@ -139,105 +138,100 @@ def _span_ok(span: object, normalized_text: str) -> bool:
     return normalized in normalized_text
 
 
-def _valid_systems(raw: object, normalized_text: str) -> list[str]:
-    accepted: list[str] = []
-    for item in raw if isinstance(raw, list) else []:
-        if not isinstance(item, dict):
+def _has_word(haystack: str, needle: str) -> bool:
+    """Whole-token match: ``crm`` must not match inside ``amocrm``."""
+    if not needle:
+        return False
+    pattern = rf"(?<![0-9a-zа-я]){re.escape(needle)}(?![0-9a-zа-я])"
+    return re.search(pattern, haystack) is not None
+
+
+def _contains_system(span: str, canon: str) -> bool:
+    spellings = data.KNOWN_SYSTEMS.get(canon, (canon,))
+    return any(_has_word(span, prepare_text(spelling)) for spelling in spellings)
+
+
+def _contains_industry(span: str, canon: str) -> bool:
+    """Morphology-tolerant check: a canonical name or its synonym must be in the span."""
+    for spelling in (canon, *data.INDUSTRY_SYNONYMS.get(canon, ())):
+        normalized = prepare_text(spelling)
+        if not normalized:
             continue
-        value = item.get("value")
-        if not isinstance(value, str) or not data.is_known_system(value):
+        stem = normalized[:4]
+        if len(stem) < 3:
+            # Very short names ("hr") carry no usable stem: require the whole word.
+            if _has_word(span, normalized):
+                return True
             continue
-        if not _span_ok(item.get("source_span"), normalized_text):
-            continue
-        canon = data.canonicalize_system(value)
-        if canon not in accepted:
-            accepted.append(canon)
-    return accepted
+        if _has_word(span, normalized) or stem in span:
+            return True
+    return False
 
 
-def _valid_industry(raw: object, normalized_text: str) -> str:
-    if not isinstance(raw, dict):
-        return ""
-    value = raw.get("value")
-    if not isinstance(value, str) or not value.strip():
-        return ""
-    canon = data.canonicalize_industry(value)
-    if canon not in data.INDUSTRY_SYNONYMS:
-        return ""
-    if not _span_ok(raw.get("source_span"), normalized_text):
-        return ""
-    return canon
+def _contains_number(span: str, value: int) -> bool:
+    """The digit run must stand alone: ``30`` must not match inside ``300000``."""
+    return re.search(rf"(?<!\d){value}(?!\d)", span) is not None
 
 
-def _valid_deadline(raw: object, normalized_text: str) -> int | None:
-    if not isinstance(raw, dict):
-        return None
-    value = raw.get("value")
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    if not 1 <= value <= _MAX_DEADLINE_DAYS:
-        return None
-    if str(value) not in normalized_text:
-        return None
-    if not _span_ok(raw.get("source_span"), normalized_text):
-        return None
-    return value
-
-
-def _optional_dropped(raw: object, normalized_text: str) -> list[dict]:
-    """Reason records for every claim that did not survive validation."""
+def _systems_claims(raw: object, normalized_text: str) -> tuple[list[str], list[dict]]:
+    systems: list[str] = []
     dropped: list[dict] = []
     for item in raw if isinstance(raw, list) else []:
-        record = _dropped_system(item, normalized_text)
-        if record is not None:
-            dropped.append(record)
-    return dropped
+        value = item.get("value") if isinstance(item, dict) else None
+        raw_value = value if isinstance(value, str) else ""
+        record = {"field": "systems", "value": raw_value}
+        if not isinstance(value, str) or not data.is_known_system(value):
+            dropped.append({**record, "reason": "unknown_system"})
+            continue
+        span = item.get("source_span")
+        if not _span_ok(span, normalized_text):
+            dropped.append({**record, "reason": "span_not_found"})
+            continue
+        canon = data.canonicalize_system(value)
+        if not _contains_system(prepare_text(span), canon):
+            dropped.append({**record, "reason": "value_not_in_span"})
+            continue
+        if canon not in systems:
+            systems.append(canon)
+    return systems, dropped
 
 
-def _dropped_system(item: object, normalized_text: str) -> dict | None:
-    if not isinstance(item, dict):
-        return {"field": "systems", "value": "", "reason": "unknown_system"}
-    value = item.get("value")
-    raw_value = value if isinstance(value, str) else ""
-    if not isinstance(value, str) or not data.is_known_system(value):
-        return {"field": "systems", "value": raw_value, "reason": "unknown_system"}
-    if not _span_ok(item.get("source_span"), normalized_text):
-        return {"field": "systems", "value": raw_value, "reason": "span_not_found"}
-    return None
-
-
-def _industry_dropped(raw: object, normalized_text: str) -> dict | None:
+def _industry_claim(raw: object, normalized_text: str) -> tuple[str, dict | None]:
     if not isinstance(raw, dict):
-        return None
+        return "", None
     value = raw.get("value")
     if not isinstance(value, str) or not value.strip():
-        return None
+        return "", None
     canon = data.canonicalize_industry(value)
     if canon not in data.INDUSTRY_SYNONYMS:
-        return {"field": "industry", "value": value, "reason": "unknown_industry"}
-    if not _span_ok(raw.get("source_span"), normalized_text):
-        return {"field": "industry", "value": value, "reason": "span_not_found"}
-    return None
+        return "", {"field": "industry", "value": value, "reason": "unknown_industry"}
+    span = raw.get("source_span")
+    if not _span_ok(span, normalized_text):
+        return "", {"field": "industry", "value": value, "reason": "span_not_found"}
+    if not _contains_industry(prepare_text(span), canon):
+        return "", {"field": "industry", "value": value, "reason": "value_not_in_span"}
+    return canon, None
 
 
-def _deadline_dropped(raw: object, normalized_text: str) -> dict | None:
+def _deadline_claim(raw: object, normalized_text: str) -> tuple[int | None, dict | None]:
     if not isinstance(raw, dict):
-        return None
+        return None, None
     value = raw.get("value")
     safe_value = value if isinstance(value, int) and not isinstance(value, bool) else str(value)
     if isinstance(value, bool) or not isinstance(value, int):
-        return {"field": "deadline_days", "value": safe_value, "reason": "bad_number"}
+        return None, {"field": "deadline_days", "value": safe_value, "reason": "bad_number"}
     if not 1 <= value <= _MAX_DEADLINE_DAYS:
-        return {"field": "deadline_days", "value": safe_value, "reason": "bad_number"}
-    if str(value) not in normalized_text:
-        return {
+        return None, {"field": "deadline_days", "value": safe_value, "reason": "bad_number"}
+    span = raw.get("source_span")
+    if not _span_ok(span, normalized_text):
+        return None, {"field": "deadline_days", "value": safe_value, "reason": "span_not_found"}
+    if not _contains_number(prepare_text(span), value):
+        return None, {
             "field": "deadline_days",
             "value": safe_value,
             "reason": "number_not_in_text",
         }
-    if not _span_ok(raw.get("source_span"), normalized_text):
-        return {"field": "deadline_days", "value": safe_value, "reason": "span_not_found"}
-    return None
+    return value, None
 
 
 class RulesLeadEnricher:

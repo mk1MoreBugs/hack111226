@@ -73,6 +73,11 @@ def _is_real_status(status: str) -> bool:
     return (status or "").strip().lower() in ("verified", "real")
 
 
+def _is_synthetic_case(case: CaseRef) -> bool:
+    """A case is synthetic when its flag says so or its verification is not real."""
+    return case.is_synthetic or not _is_real_status(case.real_verification_status)
+
+
 @dataclass
 class ScoredCandidate:
     candidate: CandidateProfile
@@ -279,10 +284,10 @@ class Scorer:
                 + 0.3 * self._case_comparability(case, lead.budget, desired_duration)
             )
             # Synthetic case evidence still counts, but weighs half as much.
-            verification = 1.0 if _is_real_status(case.real_verification_status) else 0.5
+            verification = 0.5 if _is_synthetic_case(case) else 1.0
             mass += relevance * verification
         depth = mass / (mass + 1.0) if mass > 0 else 0.0
-        return depth, f"взвешенная глубина кейсов {mass:.2f} (релевантность × проверяемость)"
+        return depth, f"глубина кейсов {depth:.2f} (релевантность × проверяемость)"
 
     @staticmethod
     def _case_industry_relevance(lead_canon: str, case: CaseRef) -> float:
@@ -338,7 +343,7 @@ class Scorer:
         if metric_scores:
             average = sum(metric_scores) / len(metric_scores)
             return average, (
-                f"подтверждённые результаты: {len(metric_scores)} метрик, "
+                f"результаты по метрикам: {len(metric_scores)} метрик, "
                 f"средняя оценка {average:.2f}"
             )
         return NEUTRAL, "⚠в кейсах нет измеримых результатов"
@@ -389,9 +394,7 @@ class Scorer:
             base = clip(relative / 0.5)
         sample = _number(metric.get("sample_size"))
         sample_factor = clip(sample / 100.0) if sample is not None else NEUTRAL
-        synthetic = metric.get("is_synthetic") is True or not _is_real_status(
-            case.real_verification_status
-        )
+        synthetic = metric.get("is_synthetic") is True or _is_synthetic_case(case)
         verification = 0.6 if synthetic else 1.0
         return base * (0.7 + 0.3 * sample_factor) * verification
 
@@ -420,6 +423,8 @@ class Scorer:
     def _systems(lead_norm: NormalizedLead, candidate: CandidateProfile) -> tuple[float, list[str]]:
         lead_systems = {system for system in lead_norm.systems if data.is_known_system(system)}
         if not lead_systems:
+            if lead_norm.systems:
+                return NEUTRAL, ["⚠системы заявки не распознаны (нет в справочнике)"]
             return NEUTRAL, ["⚠системы заявки не указаны"]
 
         capabilities = candidate.capabilities or {}
