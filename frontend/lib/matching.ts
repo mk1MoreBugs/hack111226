@@ -14,9 +14,8 @@ const COMPONENT_LABELS: Record<string, string> = {
   evidence: "Опыт и проекты",
   systems: "Знакомые системы",
   commercial: "Бюджет и условия",
+  operational: "Готовность к старту",
   trust: "Надёжность",
-  availability: "Доступность",
-  responsiveness: "Скорость ответа",
 };
 
 const FILTER_REASONS: Record<string, string> = {

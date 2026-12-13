@@ -82,6 +82,10 @@ services:
       # Polza.ai (GigaChat): суммаризация ТЗ, ИИ-технологий, KPI и эффекта. Без ключа
       # диагностика остаётся на детерминированной схеме.
       GIGA_API_KEY: ${GIGA_API_KEY:-}
+      # Флаги LLM-фич матчинга берутся из .env: без проброса контейнер их не увидит
+      # и останется на дефолтах из backend/app/core/config.py (оба выключены).
+      MATCHING_LLM_EXTRACT: ${MATCHING_LLM_EXTRACT:-false}
+      MATCHING_LLM_EXPLAIN: ${MATCHING_LLM_EXPLAIN:-false}
     ports:
       - "8000:8000"
     volumes:

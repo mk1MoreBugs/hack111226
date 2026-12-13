@@ -23,7 +23,7 @@ class Matching(Base, RecordMixin):
     lead_snapshot_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     dataset_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     algorithm_version: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="rule-hybrid-v3"
+        String(32), nullable=False, default="rule-hybrid-v4"
     )
     weights_profile: Mapped[str] = mapped_column(String(32), nullable=False, default="balanced")
     run: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)

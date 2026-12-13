@@ -27,7 +27,7 @@ import SmartToyRoundedIcon from "@mui/icons-material/SmartToyRounded";
 import RestartAltRoundedIcon from "@mui/icons-material/RestartAltRounded";
 import CheckCircleOutlineRoundedIcon from "@mui/icons-material/CheckCircleOutlineRounded";
 import AutoAwesomeRoundedIcon from "@mui/icons-material/AutoAwesomeRounded";
-import { emitLeadSaved } from "@/lib/events";
+import { emitLeadSaved, emitOpenMatching } from "@/lib/events";
 import { money } from "@/lib/format";
 import { publishLeadInDb, saveDiagnosticLead, type SavedLead } from "@/lib/leads";
 import {
@@ -93,6 +93,8 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
   const [result, setResult] = React.useState<DiagnosticResult | null>(null);
   const [saved, setSaved] = React.useState<SavedLead | null>(null);
   const [saving, setSaving] = React.useState<LeadStatus | null>(null);
+  /** Последний вопрос пропущен: после анализа окно не показывает результат, а сразу уходит в подбор. */
+  const [autoMatching, setAutoMatching] = React.useState(false);
   const [snack, setSnack] = React.useState<string | null>(null);
   const chatRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -103,12 +105,53 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, phase]);
 
+  const isLastQuestion = step >= questions.length - 1;
   const question = questions[Math.min(step, questions.length - 1)];
   const answeredCount = Object.keys(answers).length;
   const progress = phase === "chat" ? (answeredCount / questions.length) * 100 : 100;
   const sent = saved?.lead.status === "published";
 
-  const finishConversation = async (finalAnswers: DiagnosticAnswers) => {
+  const persistResult = async (
+    target: DiagnosticResult,
+    status: LeadStatus,
+  ): Promise<SavedLead | null> => {
+    if (saving) return null;
+    setSaving(status);
+    let outcome: SavedLead;
+    if (saved && status === "draft") {
+      // Draft already stored — avoid a duplicate lead, just re-emit for the cabinet.
+      outcome = saved;
+    } else if (saved) {
+      outcome = await publishLeadInDb(saved.lead);
+    } else {
+      outcome = await saveDiagnosticLead(target, messages, status);
+    }
+    setSaved(outcome);
+    setSaving(null);
+    emitLeadSaved(outcome.lead, outcome.persisted);
+    if (status === "published") {
+      setSnack(
+        outcome.persisted
+          ? `Заявка «${outcome.lead.title}» отправлена — исполнители увидят её в ленте`
+          : `Заявка «${outcome.lead.title}» отправлена локально (демо-режим: БД недоступна)`,
+      );
+      // Публикация завершает диагностику: закрываем окно и сразу переходим к подбору.
+      if (outcome.persisted) {
+        emitOpenMatching(outcome.lead);
+        onClose();
+      }
+    } else {
+      setSnack(
+        outcome.persisted
+          ? `Черновик «${outcome.lead.title}» сохранён в личном кабинете`
+          : `Черновик «${outcome.lead.title}» сохранён локально (демо-режим: БД недоступна)`,
+      );
+    }
+    return outcome;
+  };
+
+  const finishConversation = async (finalAnswers: DiagnosticAnswers, skipToMatching = false) => {
+    setAutoMatching(skipToMatching);
     setPhase("analyzing");
     // Запрос к LLM уходит на FastAPI; `null` — модель недоступна или ответила не 2xx,
     // тогда остаётся детерминированный результат (старая схема).
@@ -116,21 +159,34 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
       fetchDiagnosticSummary(finalAnswers),
       pause(ANALYZING_MIN_MS),
     ]);
-    setResult(applyDiagnosticSummary(buildDiagnosticResult(finalAnswers), summary));
-    setPhase("result");
+    const nextResult = applyDiagnosticSummary(buildDiagnosticResult(finalAnswers), summary);
+    setResult(nextResult);
+    if (!skipToMatching) {
+      setPhase("result");
+      return;
+    }
+    // Последний вопрос пропущен пустым Enter: не показываем результат — публикуем и уходим в подбор.
+    const outcome = await persistResult(nextResult, "published");
+    if (!outcome?.persisted) setPhase("result");
   };
 
   const submitAnswer = (raw: string) => {
     const value = raw.trim();
-    if (!value || phase !== "chat") return;
+    if (phase !== "chat") return;
+    // Пустой ответ допустим только на последнем (необязательном) вопросе.
+    if (!value && !isLastQuestion) return;
     if (answeredStep.current === step) return;
     answeredStep.current = step;
+    setInput("");
+    if (!value) {
+      void finishConversation(answers, true);
+      return;
+    }
     const current = questions[step];
     const normalized = current.parse ? current.parse(value) || value : value;
     const nextAnswers: DiagnosticAnswers = { ...answers, [current.key]: normalized };
     setMessages((prev) => [...prev, { author: "user", text: value }]);
     setAnswers(nextAnswers);
-    setInput("");
     if (step + 1 < questions.length) {
       setStep(step + 1);
       // Bot immediately asks the following question.
@@ -146,39 +202,15 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     const target = event.target as HTMLElement | null;
     if (target && ["INPUT", "TEXTAREA", "BUTTON", "A"].includes(target.tagName)) return;
-    if (!input.trim()) return;
+    // На последнем вопросе пустой Enter означает «пропустить».
+    if (!input.trim() && !isLastQuestion) return;
     event.preventDefault();
     submitAnswer(input);
   };
 
-  const handleSave = async (status: LeadStatus) => {
-    if (!result || saving) return;
-    setSaving(status);
-    let outcome: SavedLead;
-    if (saved && status === "draft") {
-      // Draft already stored — avoid a duplicate lead, just re-emit for the cabinet.
-      outcome = saved;
-    } else if (saved) {
-      outcome = await publishLeadInDb(saved.lead);
-    } else {
-      outcome = await saveDiagnosticLead(result, messages, status);
-    }
-    setSaved(outcome);
-    setSaving(null);
-    emitLeadSaved(outcome.lead, outcome.persisted);
-    if (status === "published") {
-      setSnack(
-        outcome.persisted
-          ? `Заявка «${outcome.lead.title}» отправлена — исполнители увидят её в ленте`
-          : `Заявка «${outcome.lead.title}» отправлена локально (демо-режим: БД недоступна)`,
-      );
-    } else {
-      setSnack(
-        outcome.persisted
-          ? `Черновик «${outcome.lead.title}» сохранён в личном кабинете`
-          : `Черновик «${outcome.lead.title}» сохранён локально (демо-режим: БД недоступна)`,
-      );
-    }
+  const handleSave = (status: LeadStatus) => {
+    if (!result) return;
+    void persistResult(result, status);
   };
 
   return (
@@ -298,8 +330,9 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 Анализирую ответы…
               </Typography>
               <Typography variant="body2" color="text.secondary" align="center">
-                Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект,
-                суммаризирую ТЗ. Модель отвечает четырьмя запросами — это может занять до минуты.
+                {autoMatching
+                  ? "Собираю ТЗ и бюджет — сразу после этого откроется подбор исполнителей."
+                  : "Подбираю ИИ-технологии под боль и цель, собираю KPI и ожидаемый эффект."}
               </Typography>
             </Stack>
           )}
@@ -441,9 +474,11 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
           {phase === "chat" && (
             <Box sx={{ p: 2, pt: 1, flexShrink: 0 }}>
               <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-                {question.suggestions.length > 0
-                  ? "Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение."
-                  : "Здесь ответ только своими словами: напишите и нажмите Enter. Если добавить нечего — отправьте «Нет»."}
+                {isLastQuestion
+                  ? "Вопрос необязательный: нажмите Enter, чтобы пропустить его и сразу перейти к подбору исполнителей."
+                  : question.suggestions.length > 0
+                    ? "Выберите вариант выше — ответ уйдёт сразу. Или напишите свой: Enter отправляет сообщение."
+                    : "Здесь ответ только своими словами: напишите и нажмите Enter."}
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "flex-end" }}>
                 <TextField
@@ -468,9 +503,9 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                         <InputAdornment position="end" sx={{ mb: "2px" }}>
                           <IconButton
                             color="primary"
-                            disabled={!input.trim()}
+                            disabled={!input.trim() && !isLastQuestion}
                             onClick={() => submitAnswer(input)}
-                            aria-label="Отправить ответ"
+                            aria-label={isLastQuestion ? "Пропустить вопрос" : "Отправить ответ"}
                           >
                             <SendRoundedIcon />
                           </IconButton>
@@ -531,6 +566,7 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
     setResult(null);
     setSaved(null);
     setSaving(null);
+    setAutoMatching(false);
     answeredStep.current = null;
     setMessages([{ author: "bot", text: `Начнём заново. ${prompt(0)}` }]);
     window.requestAnimationFrame(() => inputRef.current?.focus());

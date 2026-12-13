@@ -53,7 +53,7 @@ export function ImplementationsPanel({
         />
         <BudgetStatCard
           icon={<CheckCircleRoundedIcon />}
-          label="Выплачено по KPI"
+          label="Выплачено"
           value={compactMoney(totals.releasedAmount)}
           tone={tokens.success}
         />

@@ -1,8 +1,13 @@
 """The rule-hybrid matching engine (orchestrator).
 
-Pipeline: normalize + TF-IDF vectors → filter → score → calibrate → diversify
-→ explain → self-check. Deterministic: no ``now()``/``random``; the data snapshot date is
-taken from ``availability.as_of`` (with a fallback derived from the data).
+Pipeline: enrich → normalize + TF-IDF vectors → filter → score → calibrate →
+diversify → explain → self-check. Extraction is an optional pre-normalize stage:
+the LLM answer only adds validated facts and every failure degrades to rules, so
+the engine remains deterministic: no wall-clock or stochastic sources. The data
+snapshot date is taken from ``availability.as_of`` (with a fallback from the data).
+Explanation has an optional rationale rewrite: one batched LLM call may restate
+already-computed facts from a whitelist, but it cannot change any score, rank,
+component, warning, pros/cons or counterfactual — only the rationale text.
 """
 
 from __future__ import annotations
@@ -15,10 +20,13 @@ from app.modules.matching.domain.ports import (
     ALGORITHM_VERSION,
     DEFAULT_DATASET_VERSION,
     CandidateProfile,
+    LeadEnricherPort,
+    LeadEnrichment,
     LeadProfile,
     MatchingResult,
     MatchingRun,
     RankedCandidate,
+    RationaleWriterPort,
     RejectedCandidate,
     StageTiming,
     lead_snapshot_hash,
@@ -29,6 +37,7 @@ from app.modules.matching.infra.diversifier import Diversifier
 from app.modules.matching.infra.explainer import Explainer
 from app.modules.matching.infra.filters import HardFilter
 from app.modules.matching.infra.formatting import format_rub
+from app.modules.matching.infra.llm.extraction import RulesLeadEnricher
 from app.modules.matching.infra.normalizer import (
     NormalizedCandidate,
     NormalizedLead,
@@ -41,8 +50,15 @@ from app.modules.matching.infra.similarity import CharNgramSimilarity
 
 
 class RuleHybridEngine:
-    def __init__(self, dataset_version: str = DEFAULT_DATASET_VERSION) -> None:
+    def __init__(
+        self,
+        dataset_version: str = DEFAULT_DATASET_VERSION,
+        enricher: LeadEnricherPort | None = None,
+        rationale_writer: RationaleWriterPort | None = None,
+    ) -> None:
         self.dataset_version = dataset_version
+        self.enricher = enricher or RulesLeadEnricher()
+        self.rationale_writer = rationale_writer
         self.normalizer = Normalizer()
         self.hard_filter = HardFilter()
         self.similarity = CharNgramSimilarity()
@@ -51,6 +67,13 @@ class RuleHybridEngine:
         self.diversifier = Diversifier()
         self.explainer = Explainer()
         self.self_checker = SelfChecker()
+
+    def _explain_source(self) -> str:
+        """Токен для lead_snapshot_hash: шаблон, либо ``llm:<модель>``."""
+        writer = self.rationale_writer
+        if writer is None:
+            return "template"
+        return str(getattr(writer, "source_token", "llm"))
 
     async def rank(
         self,
@@ -62,10 +85,26 @@ class RuleHybridEngine:
         stages: list[StageTiming] = []
         weights = data.weights_for(weights_profile)
         total_cases = sum(len(candidate.cases) for candidate in candidates)
-        as_of = self._reference_as_of(lead, candidates)
+
+        t_enrich = time.perf_counter()
+        enrichment = await self.enricher.enrich(lead)
+        effective = apply_enrichment(lead, enrichment)
+        stages.append(
+            StageTiming(
+                "enrich",
+                self._ms(t_enrich),
+                {
+                    "systems": len(enrichment.systems),
+                    "accepted": len(enrichment.accepted),
+                    "dropped": len(enrichment.dropped),
+                },
+            )
+        )
+
+        as_of = self._reference_as_of(effective, candidates)
 
         t0 = time.perf_counter()
-        lead_norm, norm_by_key, similarity = self._prepare(lead, candidates)
+        lead_norm, norm_by_key, similarity = self._prepare(effective, candidates)
         stages.append(
             StageTiming(
                 "normalize",
@@ -79,7 +118,7 @@ class RuleHybridEngine:
         )
 
         t1 = time.perf_counter()
-        passed, rejected = self.hard_filter.apply(lead, candidates)
+        passed, rejected = self.hard_filter.apply(effective, candidates)
         stages.append(
             StageTiming("filter", self._ms(t1), {"passed": len(passed), "rejected": len(rejected)})
         )
@@ -90,7 +129,13 @@ class RuleHybridEngine:
             key = self._candidate_key(candidate)
             scored.append(
                 self.scorer.score(
-                    lead, lead_norm, candidate, norm_by_key[key], weights, as_of, similarity[key]
+                    effective,
+                    lead_norm,
+                    candidate,
+                    norm_by_key[key],
+                    weights,
+                    as_of,
+                    similarity[key],
                 )
             )
         for item in rejected:
@@ -98,12 +143,18 @@ class RuleHybridEngine:
             if candidate is not None:
                 key = self._candidate_key(candidate)
                 item.would_score = self.scorer.score(
-                    lead, lead_norm, candidate, norm_by_key[key], weights, as_of, similarity[key]
+                    effective,
+                    lead_norm,
+                    candidate,
+                    norm_by_key[key],
+                    weights,
+                    as_of,
+                    similarity[key],
                 ).score
         stages.append(StageTiming("score", self._ms(t2), {"scored": len(scored)}))
 
         t3 = time.perf_counter()
-        ranked = self.calibrator.calibrate(lead, scored)
+        ranked = self.calibrator.calibrate(effective, scored)
         for item, sc in zip(ranked, scored, strict=True):
             self._attach_context(item, sc, norm_by_key[self._candidate_key(sc.candidate)])
         ranked.sort(key=self._sort_key)
@@ -119,8 +170,29 @@ class RuleHybridEngine:
         for item in selected:
             item.rationale = self.explainer.rationale(item.components, item.score, item.warnings)
             item.pros, item.cons = self.explainer.pros_and_cons(item.components, item.warnings)
-        self._counterfactuals(lead, candidates, selected, rejected, weights)
-        stages.append(StageTiming("explain", self._ms(t5), {"explained": len(selected)}))
+            item.meta["rationale_source"] = "template"
+        explain_meta = {"source": "template", "model": "", "rewritten": 0, "dropped": []}
+        if self.rationale_writer is not None and selected:
+            rewrite = await self.rationale_writer.rewrite(selected)
+            for item in selected:
+                text = rewrite.rationales.get(item.rank)
+                if text:
+                    item.rationale = text
+                    item.meta["rationale_source"] = "llm"
+            explain_meta = {
+                "source": rewrite.source,
+                "model": rewrite.model,
+                "rewritten": len(rewrite.rationales),
+                "dropped": list(rewrite.dropped),
+            }
+        self._counterfactuals(effective, candidates, selected, rejected, weights)
+        stages.append(
+            StageTiming(
+                "explain",
+                self._ms(t5),
+                {"explained": len(selected), "rewritten": explain_meta["rewritten"]},
+            )
+        )
 
         t6 = time.perf_counter()
         run = MatchingRun(
@@ -135,11 +207,27 @@ class RuleHybridEngine:
                 "rejected": len(rejected),
                 "evidence_hits": sum(len(item.evidence_case_ids) for item in selected),
             },
+            extraction={
+                "requested": lead.extraction_source,
+                "source": enrichment.source,
+                "model": enrichment.model,
+                "prompt_version": enrichment.prompt_version,
+                "cache_hit": enrichment.cache_hit,
+                "systems": list(enrichment.systems),
+                "industry": enrichment.industry,
+                "deadline_days": enrichment.deadline_days,
+                "accepted": list(enrichment.accepted),
+                "dropped": list(enrichment.dropped),
+            },
+            explain=explain_meta,
         )
         result = MatchingResult(run=run, candidates=selected, rejected=rejected)
         result.run.self_check = self.self_checker.check(result)
         result.run.lead_snapshot_hash = lead_snapshot_hash(
-            lead, self.dataset_version, weights_profile
+            lead,
+            self.dataset_version,
+            weights_profile,
+            explain_source=self._explain_source(),
         )
         stages.append(
             StageTiming(
@@ -296,6 +384,26 @@ class RuleHybridEngine:
         return (item.performer_profile_id, item.mentor_mentee_link_id)
 
 
+def apply_enrichment(lead: LeadProfile, enrichment: LeadEnrichment) -> LeadProfile:
+    """Merge validated facts into the profile the engine scores.
+
+    Only facts that passed span/dictionary validation are merged; the engine
+    never reads the LLM answer directly.
+    """
+    constraints = dict(lead.constraints)
+    if enrichment.systems:
+        existing = constraints.get("systems") or []
+        if not isinstance(existing, list):
+            existing = []
+        constraints["systems"] = existing + [
+            system for system in enrichment.systems if system not in existing
+        ]
+    if enrichment.deadline_days is not None and "duration_days" not in constraints:
+        constraints["duration_days"] = enrichment.deadline_days
+    industry = lead.industry or enrichment.industry
+    return replace(lead, constraints=constraints, industry=industry, enrichment=enrichment)
+
+
 # Backward-compatible alias: the old stub class name is kept so external wiring
-# that imports RuleBasedMatching keeps working while delegating to the v2 engine.
+# that imports RuleBasedMatching keeps working while delegating to the v4 engine.
 RuleBasedMatching = RuleHybridEngine

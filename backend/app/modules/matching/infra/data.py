@@ -166,10 +166,6 @@ def canonicalize_industry(name: str) -> str:
     return _SYNONYM_TO_CANON.get(key, key)
 
 
-def industry_synonyms(canon: str) -> tuple[str, ...]:
-    return INDUSTRY_SYNONYMS.get(canon, (canon,))
-
-
 def adjacent_industries(canon: str) -> tuple[str, ...]:
     return INDUSTRY_ADJACENCY.get(canon, ())
 
@@ -320,7 +316,8 @@ KNOWN_SYSTEMS: dict[str, tuple[str, ...]] = {
 
 def canonicalize_system(name: str) -> str:
     key = (name or "").strip().lower().replace("ё", "е")
-    if key.startswith("1с"):
+    if key.startswith("1с") or key.startswith("1c"):
+        # 1С:УНФ, 1С:Бухгалтерия, 1C:ERP and friends are all the same 1С family.
         return "1с"
     if "битрикс" in key:
         return "битрикс24"
@@ -338,7 +335,72 @@ def canonicalize_system(name: str) -> str:
         return "мойсклад"
     if "dify" in key:
         return "dify"
+    if key in ("почта", "email", "e-mail"):
+        return "почта"
     return key
+
+
+# A class is a family of interchangeable systems. Matching an amoCRM-profile to
+# a "CRM" lead is a strong (0.6) match, not a miss.
+SYSTEM_CLASSES: dict[str, str] = {
+    "amocrm": "crm",
+    "битрикс24": "crm",
+    "crm": "crm",
+    "1с": "erp",
+    "erp": "erp",
+    "мойсклад": "erp",
+    "datalens": "bi",
+    "telegram": "messenger",
+    "почта": "messenger",
+    "dify": "ai",
+}
+
+# Neighbouring classes: they share data and workflows but are not interchangeable.
+# CRM ↔ ERP is the canonical example (a CRM lead can be served by an ERP integrator).
+SYSTEM_ADJACENCY: dict[str, tuple[str, ...]] = {
+    "crm": ("erp",),
+    "erp": ("crm",),
+    "bi": ("erp",),
+    "messenger": ("crm",),
+    "ai": ("crm", "bi"),
+}
+
+
+def system_class(name: str) -> str | None:
+    return SYSTEM_CLASSES.get(canonicalize_system(name))
+
+
+def is_known_system(name: str) -> bool:
+    canon = canonicalize_system(name)
+    return canon in KNOWN_SYSTEMS or canon in SYSTEM_CLASSES
+
+
+def systems_adjacent(left: str, right: str) -> bool:
+    left_canon, right_canon = canonicalize_system(left), canonicalize_system(right)
+    if right_canon in SYSTEM_ADJACENCY.get(left_canon, ()):
+        return True
+    if left_canon in SYSTEM_ADJACENCY.get(right_canon, ()):
+        return True
+    left_class, right_class = system_class(left_canon), system_class(right_canon)
+    if not left_class or not right_class:
+        return False
+    return (
+        right_class in SYSTEM_ADJACENCY.get(left_class, ())
+        or left_class in SYSTEM_ADJACENCY.get(right_class, ())
+    )
+
+
+def system_match_level(lead_system: str, candidate_system: str) -> float:
+    """How well one candidate system covers one lead system: 1.0/0.6/0.3/0."""
+    lead_canon, cand_canon = canonicalize_system(lead_system), canonicalize_system(candidate_system)
+    if lead_canon == cand_canon:
+        return 1.0
+    lead_class, cand_class = system_class(lead_canon), system_class(cand_canon)
+    if lead_class and lead_class == cand_class:
+        return 0.6
+    if systems_adjacent(lead_canon, cand_canon):
+        return 0.3
+    return 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -347,44 +409,40 @@ def canonicalize_system(name: str) -> str:
 
 WEIGHTS: dict[str, dict[str, float]] = {
     "balanced": {
-        "semantic": 0.28,
-        "domain": 0.18,
-        "evidence": 0.16,
-        "systems": 0.12,
-        "commercial": 0.10,
-        "trust": 0.08,
-        "availability": 0.05,
-        "responsiveness": 0.03,
+        "semantic": 0.30,
+        "domain": 0.15,
+        "evidence": 0.22,
+        "systems": 0.07,
+        "commercial": 0.13,
+        "operational": 0.08,
+        "trust": 0.05,
     },
     "cheap": {
-        "semantic": 0.22,
+        "semantic": 0.26,
         "domain": 0.12,
-        "evidence": 0.14,
-        "systems": 0.10,
-        "commercial": 0.22,
+        "evidence": 0.16,
+        "systems": 0.07,
+        "commercial": 0.24,
+        "operational": 0.09,
         "trust": 0.06,
-        "availability": 0.06,
-        "responsiveness": 0.08,
+    },
+    "quality": {
+        "semantic": 0.28,
+        "domain": 0.14,
+        "evidence": 0.28,
+        "systems": 0.08,
+        "commercial": 0.07,
+        "operational": 0.05,
+        "trust": 0.10,
     },
     "fast": {
         "semantic": 0.30,
-        "domain": 0.14,
-        "evidence": 0.10,
-        "systems": 0.12,
-        "commercial": 0.10,
-        "trust": 0.06,
-        "availability": 0.12,
-        "responsiveness": 0.06,
-    },
-    "quality": {
-        "semantic": 0.30,
-        "domain": 0.16,
-        "evidence": 0.24,
+        "domain": 0.13,
+        "evidence": 0.15,
         "systems": 0.10,
-        "commercial": 0.06,
-        "trust": 0.10,
-        "availability": 0.02,
-        "responsiveness": 0.02,
+        "commercial": 0.10,
+        "operational": 0.16,
+        "trust": 0.06,
     },
 }
 

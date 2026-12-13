@@ -6,6 +6,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.di import make_matching_engine, make_reputation
 from app.core.errors import NotFoundError, PermissionDeniedError
 from app.core.models import (
@@ -29,6 +30,7 @@ from app.modules.matching.domain.ports import (
     ReputationPort,
     lead_snapshot_hash,
 )
+from app.modules.matching.infra.llm.explain import explain_source_token
 from app.modules.matching.models import (
     Matching,
     MatchingCandidate,
@@ -75,6 +77,23 @@ class MatchingService:
         self.user = user
         self.repo = MatchingRepository(session)
 
+    @staticmethod
+    def _llm_ready(enabled: bool) -> bool:
+        """Флаг сам по себе ничего не даёт: без ключа движок остаётся детерминированным.
+
+        От этого зависит lead_snapshot_hash, иначе после появления ключа API вернул бы
+        ранее сохранённый шаблонный прогон из кэша идемпотентности.
+        """
+        return bool(enabled and settings.giga_api_key)
+
+    @staticmethod
+    def _explain_source_token() -> str:
+        """Совпадает с engine._explain_source: шаблон, либо ``llm:<модель>:<промпт>``."""
+        return explain_source_token(
+            settings.giga_model,
+            MatchingService._llm_ready(settings.matching_llm_explain),
+        )
+
     # -- matching -----------------------------------------------------------
 
     async def generate_matching(
@@ -88,7 +107,10 @@ class MatchingService:
 
         lead_profile = self._to_lead_profile(lead)
         snapshot_hash = lead_snapshot_hash(
-            lead_profile, DEFAULT_DATASET_VERSION, payload.weights_profile
+            lead_profile,
+            DEFAULT_DATASET_VERSION,
+            payload.weights_profile,
+            self._explain_source_token(),
         )
 
         if not payload.force:
@@ -207,6 +229,7 @@ class MatchingService:
             target_kpis=lead.target_kpis or [],
             diagnostic_profile=lead.diagnostic_profile or {},
             customer_org_name=None,
+            extraction_source="llm" if self._llm_ready(settings.matching_llm_extract) else "rules",
         )
 
     def _to_candidate_profile(
@@ -230,14 +253,18 @@ class MatchingService:
 
     @staticmethod
     def _to_case_ref(case: PortfolioCase) -> CaseRef:
-        metrics = case.metrics or case.actual_kpis or case.plan_kpis or []
         finished_at = case.finished_at or case.confirmed_at
+        cost = case.implementation_cost_rub
         return CaseRef(
             id=case.id,
             industry=case.industry,
-            department=case.department,
             task=case.task,
-            metrics=list(metrics),
+            metrics=list(case.metrics or []),
+            plan_kpis=list(case.plan_kpis or []),
+            actual_kpis=list(case.actual_kpis or []),
+            delivered_systems=list(case.delivered_systems or []),
+            implementation_cost_rub=float(cost) if cost is not None else None,
+            duration_days=case.duration_days,
             finished_at=finished_at.isoformat() if finished_at else None,
             is_synthetic=case.real_verification_status == "not_verified",
             real_verification_status=case.real_verification_status or "",

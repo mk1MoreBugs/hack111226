@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import { type PaletteMode } from "@mui/material/styles";
-
-const STORAGE_KEY = "ai-funnel-color-mode";
+import { applyHtmlMode, persistMode, readCookieMode, readStoredMode, readSystemMode } from "@/lib/colorMode";
 
 interface ColorModeContextValue {
   mode: PaletteMode;
@@ -13,30 +12,74 @@ interface ColorModeContextValue {
 
 const ColorModeContext = React.createContext<ColorModeContextValue | null>(null);
 
-/** Reads the persisted preference; defaults to the OS preference, then light. SSR-safe (light on server). */
-function resolveInitialMode(): PaletteMode {
-  if (typeof window === "undefined") return "light";
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch {
-    return "light";
-  }
+/**
+ * SSR не знает ни localStorage, ни prefers-color-scheme, поэтому сервер отдаёт тему из cookie
+ * (её же пишет COLOR_MODE_BOOT_SCRIPT). Гидратация начинается ровно с серверного значения,
+ * и только после неё подключается реальный выбор браузера.
+ *
+ * Раньше тема читалась прямо в useState-инициализаторе: клиент рендерил тёмную тему поверх
+ * светлого HTML, React считал атрибуты className рассинхроном и НЕ правил их («will not be
+ * patched up» в консоли). Светлые стили карточек оставались в DOM на тёмном фоне — тот самый
+ * неконтрастный текст, который «лечился» двойным переключением темы.
+ */
+function resolveClientMode(): PaletteMode {
+  return readStoredMode() ?? readCookieMode() ?? readSystemMode();
 }
 
-export function ColorModeProvider({ children }: { children: React.ReactNode }) {
-  // Lazy initializer: SSR/prerender sees "light" (no window), the client reads storage/OS once.
-  const [mode, setModeState] = React.useState<PaletteMode>(() => resolveInitialMode());
+interface ModeStore {
+  mode: PaletteMode;
+  listeners: Set<() => void>;
+}
 
-  const setMode = React.useCallback((next: PaletteMode) => {
-    setModeState(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // storage can be unavailable (private mode) — theme still works in-memory
-    }
-  }, []);
+function createStore(fallback: PaletteMode): ModeStore {
+  // На сервере window нет — берём серверную схему, чтобы HTML и первый рендер совпали.
+  return { mode: typeof window === "undefined" ? fallback : resolveClientMode(), listeners: new Set() };
+}
+
+export function ColorModeProvider({
+  initialMode = "light",
+  children,
+}: {
+  /** Схема, отрисованная сервером (cookie), — стартовое значение для гидратации. */
+  initialMode?: PaletteMode;
+  children: React.ReactNode;
+}) {
+  const storeRef = React.useRef<ModeStore | null>(null);
+  if (storeRef.current === null) storeRef.current = createStore(initialMode);
+  const store = storeRef.current;
+
+  const subscribe = React.useCallback(
+    (onStoreChange: () => void) => {
+      store.listeners.add(onStoreChange);
+      return () => {
+        store.listeners.delete(onStoreChange);
+      };
+    },
+    [store],
+  );
+  const getSnapshot = React.useCallback(() => store.mode, [store]);
+  // При гидратации React использует серверный снимок, поэтому рассинхрона с HTML нет.
+  const getServerSnapshot = React.useCallback(() => initialMode, [initialMode]);
+
+  const mode = React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
+  const setMode = React.useCallback(
+    (next: PaletteMode) => {
+      if (store.mode === next) return;
+      store.mode = next;
+      persistMode(next);
+      applyHtmlMode(next);
+      store.listeners.forEach((listener) => listener());
+    },
+    [store],
+  );
+
+  // Догоняем выбор, который уже сделан в браузере (первый заход без cookie, смена системной темы):
+  // тему из ОС тоже запоминаем в cookie, чтобы следующий SSR отрисовал ровно её.
+  React.useEffect(() => {
+    persistMode(mode);
+    applyHtmlMode(mode);
+  }, [mode]);
 
   const toggleMode = React.useCallback(() => {
     setMode(mode === "dark" ? "light" : "dark");

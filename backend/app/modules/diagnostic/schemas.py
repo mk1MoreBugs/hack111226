@@ -90,6 +90,8 @@ class LeadUpdate(BaseModel):
     constraints: dict | None = None
     baseline: dict | None = None
     target_kpis: list | None = None
+    # Правится в черновике: сервис вмерживает текст в `diagnostic_profile`, не затирая остальное.
+    draft_tz: str | None = Field(default=None, max_length=20000)
 
 
 class DiagnosticSummaryRequest(BaseModel):

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.modules.matching.domain.ports import LeadProfile, RankedCandidate
+from app.modules.matching.domain.ports import COMPONENT_KEYS, LeadProfile, RankedCandidate
 from app.modules.matching.infra.scorer import ScoredCandidate, clip
 
 
@@ -36,29 +36,13 @@ class Calibrator:
 
     @staticmethod
     def _confidence(item: ScoredCandidate) -> float:
+        """Share of components backed by real (non-warning) evidence, in [0, 1]."""
         filled = sum(
             1
             for component in item.components
-            if any(not d.startswith("⚠") for d in component.details)
+            if any(not detail.startswith("⚠") for detail in component.details)
         )
-        signal_density = min(1.0, filled / 8.0)
-        completeness = Calibrator._profile_completeness(item.candidate)
-        return round(
-            clip(0.35 + 0.4 * signal_density + 0.25 * completeness - 0.15 * len(item.warnings)),
-            4,
-        )
-
-    @staticmethod
-    def _profile_completeness(candidate) -> float:
-        capabilities = candidate.capabilities or {}
-        checks = [
-            bool(capabilities.get("industries")),
-            bool(capabilities.get("business_tasks")),
-            bool(capabilities.get("pricing")),
-            bool(capabilities.get("availability")),
-            bool(candidate.cases),
-        ]
-        return sum(1 for check in checks if check) / len(checks)
+        return round(clip(filled / len(COMPONENT_KEYS)), 4)
 
     @staticmethod
     def _meta(lead: LeadProfile, item: ScoredCandidate) -> dict:

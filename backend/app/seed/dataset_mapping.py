@@ -89,6 +89,8 @@ def capabilities_from_contractor(contractor: dict[str, Any]) -> dict[str, Any]:
         "data_formats": expertise.get("data_formats") or [],
         "department": contractor.get("primary_department") or "",
         "languages": contractor.get("languages") or [],
+        "experience_years": contractor.get("experience_years"),
+        "support": contractor.get("support") or {},
         "pricing": rename_pricing(contractor.get("pricing") or {}),
         "availability": contractor.get("availability") or {},
         "location": contractor.get("location") or {},
@@ -112,12 +114,17 @@ def case_task(case: dict[str, Any]) -> str:
 
 
 def case_ref_from_case(case: dict[str, Any]) -> CaseRef:
+    cost = case.get("implementation_cost_rub")
     return CaseRef(
         id=str(case["id"]),
         industry=case.get("industry") or "",
-        department=case.get("department"),
         task=case_task(case),
         metrics=list(case.get("metrics") or []),
+        plan_kpis=list(case.get("plan_kpis") or []),
+        actual_kpis=list(case.get("actual_kpis") or []),
+        delivered_systems=list(case.get("delivered_systems") or []),
+        implementation_cost_rub=float(cost) if cost is not None else None,
+        duration_days=case.get("duration_days"),
         finished_at=case.get("finished_at"),
         is_synthetic=bool(case.get("is_synthetic")),
         real_verification_status=case.get("real_verification_status") or "",

@@ -25,9 +25,15 @@ import { LeadDetailsDialog } from "@/components/customer/LeadDetailsDialog";
 import { LeadsGrid } from "@/components/customer/LeadsGrid";
 import { apiGet, apiPost, tryCall } from "@/lib/api";
 import { useRemote } from "@/lib/useRemote";
-import { EV_LEAD_SAVED, onEvent, type EvLeadSavedDetail } from "@/lib/events";
+import {
+  EV_LEAD_SAVED,
+  EV_PILOT_ASSIGNED,
+  onEvent,
+  type EvLeadSavedDetail,
+  type EvPilotAssignedDetail,
+} from "@/lib/events";
 import { demoLeads, demoMilestones, demoPilots } from "@/lib/demoData";
-import { publishLeadInDb } from "@/lib/leads";
+import { publishLeadInDb, saveDraftTzInDb } from "@/lib/leads";
 import { money } from "@/lib/format";
 import {
   LEAD_FILTERS,
@@ -122,6 +128,22 @@ export default function CustomerPage() {
     [],
   );
 
+  // Назначение из глобального подбора: пилот появляется во внедрениях, заявка уходит в «awarded».
+  React.useEffect(
+    () =>
+      onEvent(EV_PILOT_ASSIGNED, (event) => {
+        const detail = (event as CustomEvent<EvPilotAssignedDetail>).detail;
+        if (!detail?.pilot || !detail.lead) return;
+        pilots.upsertLocal(detail.pilot);
+        leads.patchLocal(String(detail.lead.id), { status: "awarded" });
+        setSnack(
+          `Исполнитель «${detail.pilot.performer_name ?? "из подборки"}» назначен на заявку «${detail.lead.title}»`,
+        );
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
   const filterCounts = React.useMemo(() => leadFilterCounts(leads.data, pilotsByLead), [leads.data, pilotsByLead]);
   const visibleLeads = React.useMemo(
     () => filterCustomerLeads(leads.data, pilotsByLead, filter),
@@ -157,6 +179,18 @@ export default function CustomerPage() {
         ? `Заявка «${lead.title}» опубликована — исполнители увидят её в ленте`
         : `Заявка «${lead.title}» опубликована локально: база недоступна, исполнители её не увидят`,
     );
+  };
+
+  /** Правка «Черновика ТЗ»: PATCH сохраняет текст в заявке, локально — сразу в списке. */
+  const saveDraftTz = async (lead: Lead, draftTz: string): Promise<Lead> => {
+    const outcome = await saveDraftTzInDb(lead, draftTz);
+    leads.upsertLocal(outcome.lead);
+    setSnack(
+      outcome.persisted
+        ? `Черновик ТЗ «${lead.title}» сохранён`
+        : "Черновик ТЗ сохранён локально: база недоступна",
+    );
+    return outcome.lead;
   };
 
   /** «В работу»: ЛПР запускает внедрение — заявка и пилот переходят в `in_pilot`. */
@@ -288,11 +322,13 @@ export default function CustomerPage() {
       )}
 
       <LeadDetailsDialog
+        key={detailsLead?.id ?? "closed"}
         lead={detailsLead}
         assignedTo={detailsLead ? (pilotsByLead.get(String(detailsLead.id))?.performer_name ?? null) : null}
         milestones={detailsMilestones}
         onClose={() => setDetailsId(null)}
         onSend={(lead) => void publishLead(lead)}
+        onSaveDraftTz={saveDraftTz}
         onMatch={(lead) => {
           setDetailsId(null);
           setMatchingLead(lead);

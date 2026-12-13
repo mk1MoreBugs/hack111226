@@ -11,7 +11,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Protocol
 
-ALGORITHM_VERSION = "rule-hybrid-v3"
+ALGORITHM_VERSION = "rule-hybrid-v4"
 DEFAULT_DATASET_VERSION = "synthetic-ai-implementers-10-v2"
 
 COMPONENT_KEYS: tuple[str, ...] = (
@@ -20,10 +20,24 @@ COMPONENT_KEYS: tuple[str, ...] = (
     "evidence",
     "systems",
     "commercial",
+    "operational",
     "trust",
-    "availability",
-    "responsiveness",
 )
+
+
+@dataclass
+class LeadEnrichment:
+    """Facts extracted from the lead text; every one is backed by a source span."""
+
+    systems: list[str] = field(default_factory=list)
+    industry: str = ""
+    deadline_days: int | None = None
+    source: str = "rules"  # rules | llm | cache
+    model: str = ""
+    prompt_version: str = ""
+    cache_hit: bool = False
+    accepted: list[str] = field(default_factory=list)
+    dropped: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -38,6 +52,11 @@ class LeadProfile:
     target_kpis: list[dict] = field(default_factory=list)
     diagnostic_profile: dict = field(default_factory=dict)
     customer_org_name: str | None = None
+    # Requested source: rules | llm. It is part of the snapshot hash, so enabling
+    # the LLM invalidates the idempotency key instead of reusing rule output.
+    extraction_source: str = "rules"
+    # Filled by the engine; never trusted blindly — only validated facts are merged.
+    enrichment: LeadEnrichment = field(default_factory=LeadEnrichment)
 
 
 @dataclass
@@ -46,9 +65,13 @@ class CaseRef:
 
     id: uuid.UUID | str | None = None
     industry: str = ""
-    department: str | None = None
     task: str = ""
     metrics: list[dict] = field(default_factory=list)
+    plan_kpis: list[dict] = field(default_factory=list)
+    actual_kpis: list[dict] = field(default_factory=list)
+    delivered_systems: list[str] = field(default_factory=list)
+    implementation_cost_rub: float | None = None
+    duration_days: int | None = None
     finished_at: str | None = None
     # Honesty signals: a synthetic/unverified case must be labelled as such.
     is_synthetic: bool = False
@@ -120,6 +143,16 @@ class SelfCheckReport:
 
 
 @dataclass
+class RationaleRewrite:
+    """Rank -> rewritten rationale; anything absent keeps its template text."""
+
+    rationales: dict[int, str] = field(default_factory=dict)
+    source: str = "template"  # template | llm | partial
+    model: str = ""
+    dropped: list[dict] = field(default_factory=list)
+
+
+@dataclass
 class MatchingRun:
     lead_snapshot_hash: str
     dataset_version: str
@@ -127,6 +160,8 @@ class MatchingRun:
     weights_profile: str
     stages: list[StageTiming] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
+    extraction: dict = field(default_factory=dict)
+    explain: dict = field(default_factory=dict)
     self_check: SelfCheckReport = field(default_factory=SelfCheckReport)
 
 
@@ -137,7 +172,12 @@ class MatchingResult:
     rejected: list[RejectedCandidate] = field(default_factory=list)
 
 
-def lead_snapshot_hash(lead: LeadProfile, dataset_version: str, weights_profile: str) -> str:
+def lead_snapshot_hash(
+    lead: LeadProfile,
+    dataset_version: str,
+    weights_profile: str,
+    explain_source: str = "template",
+) -> str:
     """Deterministic identity of a lead snapshot used for idempotency."""
     from app.core.serialization import sha256_hex, stable_json
 
@@ -153,6 +193,8 @@ def lead_snapshot_hash(lead: LeadProfile, dataset_version: str, weights_profile:
             "baseline": lead.baseline,
             "target_kpis": lead.target_kpis,
             "diagnostic_profile": lead.diagnostic_profile,
+            "extraction_source": lead.extraction_source,
+            "explain_source": explain_source,
         }
     )
     return sha256_hex(snapshot, dataset_version, weights_profile)
@@ -166,6 +208,14 @@ class MatchingEnginePort(Protocol):
         top_n: int = 5,
         weights_profile: str = "balanced",
     ) -> MatchingResult: ...
+
+
+class LeadEnricherPort(Protocol):
+    async def enrich(self, lead: LeadProfile) -> LeadEnrichment: ...
+
+
+class RationaleWriterPort(Protocol):
+    async def rewrite(self, candidates: list[RankedCandidate]) -> RationaleRewrite: ...
 
 
 class ReputationPort(Protocol):

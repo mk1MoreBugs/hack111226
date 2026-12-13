@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from app.modules.matching.domain.ports import CandidateProfile, CaseRef, LeadProfile
+from app.modules.matching.domain.ports import CandidateProfile, LeadProfile
 from app.modules.matching.infra import data
 
 _TOKEN_RE = re.compile(r"[a-zа-я0-9]+")
@@ -68,7 +68,7 @@ class Normalizer:
             elif isinstance(entry, str):
                 systems.add(data.canonicalize_system(entry))
         for case in candidate.cases:
-            for system in self._case_systems(case):
+            for system in case.delivered_systems:
                 systems.add(data.canonicalize_system(system))
 
         task_text = " ".join(
@@ -95,12 +95,6 @@ class Normalizer:
             task_type_counts=task_type_counts,
             systems=systems,
         )
-
-    @staticmethod
-    def _case_systems(case: CaseRef) -> list[str]:
-        # CaseRef does not carry delivered_systems directly; systems come from
-        # capabilities.system_experience. Kept for the richer ORM mapping path.
-        return []
 
     def detect_dominant_task_type(self, text: str) -> str:
         return dominant_task_type(self.count_task_types(text))

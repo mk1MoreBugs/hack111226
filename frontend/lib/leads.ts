@@ -1,4 +1,4 @@
-import { apiPost } from "./api";
+import { apiPatch, apiPost } from "./api";
 import type { DiagnosticResult } from "./diagnostics";
 import type {
   Baseline,
@@ -168,6 +168,27 @@ export async function saveDiagnosticLead(
     return { lead: mapLeadRow(row), persisted: true };
   } catch {
     return { lead: local, persisted: false };
+  }
+}
+
+/** Правка «Черновика ТЗ» в заявке: PATCH доступен только для `draft`. */
+export async function saveDraftTzInDb(lead: Lead, draftTz: string): Promise<SavedLead> {
+  const updated: Lead = {
+    ...lead,
+    diagnostic_profile: { ...lead.diagnostic_profile, draft_tz: draftTz },
+  };
+  // Локальная заявка не существует в Postgres — сохраняем только в UI.
+  if (!isPersistedLead(lead)) return { lead: updated, persisted: false };
+
+  try {
+    const row = await apiPatch<Record<string, unknown>>(
+      `/api/v1/customer/leads/${lead.id}`,
+      { draft_tz: draftTz },
+      "decision_maker",
+    );
+    return { lead: mapLeadRow(row), persisted: true };
+  } catch {
+    return { lead: updated, persisted: false };
   }
 }
 

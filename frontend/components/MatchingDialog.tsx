@@ -151,7 +151,6 @@ export function MatchingDialog({
     void run(value, false);
   };
 
-  const activeHint = WEIGHTS_PROFILES.find((item) => item.key === profile)?.hint;
 
   return (
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth fullScreen={isSmall} aria-labelledby="matching-dialog-title">
@@ -173,70 +172,11 @@ export function MatchingDialog({
 
       <DialogContent dividers>
         <Stack spacing={2.5}>
-          <Stack spacing={1.5}>
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={profile}
-              onChange={(_event, value: WeightsProfile | null) => changeProfile(value)}
-              disabled={loading}
-              aria-label="Профиль весов подбора"
-              sx={{ flexWrap: "wrap", gap: 1 }}
-            >
-              {WEIGHTS_PROFILES.map((item) => (
-                <ToggleButton
-                  key={item.key}
-                  value={item.key}
-                  sx={{
-                    textTransform: "none",
-                    borderRadius: "10px !important",
-                    border: "1px solid",
-                    borderColor: "divider",
-                    px: 2,
-                    color: tokens.textSecondary,
-                    "&.Mui-selected": {
-                      bgcolor: tonal(tokens.primary, 0.14),
-                      color: tokens.primary,
-                      borderColor: alpha(tokens.primary, 0.4),
-                      "&:hover": { bgcolor: tonal(tokens.primary, 0.2) },
-                    },
-                  }}
-                >
-                  {item.label}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={1.5}
-              sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
-            >
-              <Typography variant="body2" color="text.secondary">
-                {activeHint}
-              </Typography>
-              <Button
-                variant="contained"
-                onClick={() => void run(profile, true)}
-                disabled={loading || !leadIsPersisted}
-                startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <AutoAwesomeRoundedIcon />}
-                sx={{ flexShrink: 0 }}
-              >
-                {loading ? "Считаем подборку…" : matching ? "Пересчитать" : "Сформировать подборку"}
-              </Button>
-            </Stack>
-          </Stack>
+          
 
           {!leadIsPersisted && (
             <Alert severity="info" variant="outlined">
               Заявка ещё не сохранена. Чтобы получить подборку, проведите диагностику и опубликуйте заявку.
-            </Alert>
-          )}
-
-          {assignedPilot && (
-            <Alert severity="success" variant="outlined">
-              Исполнитель уже назначен: <b>{assignedPilot.performer_name ?? "исполнитель из подборки"}</b>. Бюджет
-              зарезервирован под проект — назначить второго нельзя.
             </Alert>
           )}
 
@@ -285,20 +225,9 @@ function MatchingResult({
 }) {
   const candidates = matching.candidates ?? [];
   const rejected = matching.rejected ?? [];
-  const failed = matching.run?.self_check?.failed ?? [];
 
   return (
     <Stack spacing={2.5}>
-      {failed.length > 0 && (
-        <Alert severity="warning" variant="outlined">
-          <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
-            Проверка подборки нашла замечания
-          </Typography>
-          <Typography variant="body2">
-            Результат показан, но рекомендуем пересчитать подборку.
-          </Typography>
-        </Alert>
-      )}
 
       <Box>
         <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
