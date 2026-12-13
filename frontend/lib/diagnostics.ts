@@ -15,6 +15,7 @@ export type QuestionKey =
   | "data"
   | "constraints"
   | "kpis"
+  | "extra"
   | "budget";
 
 export type DiagnosticAnswers = Partial<Record<QuestionKey, string>>;
@@ -143,6 +144,15 @@ export const DIAGNOSTIC_QUESTIONS: DiagnosticQuestion[] = [
     ],
   },
   {
+    // Вопрос без снипетов: ответ только текстом с клавиатуры, чтобы ЛПР мог
+    // описать контекст, которого нет в закрытых формулировках выше.
+    key: "extra",
+    question: "Что ещё важно учесть, чего не было в вопросах выше?",
+    hint: "Напишите своими словами — это уйдёт в ТЗ. Если добавить нечего, отправьте «Нет».",
+    placeholder: "Например: с марта переходим на новую ERP, нужен перенос истории за 3 года",
+    suggestions: [],
+  },
+  {
     key: "budget",
     question: "Какой бюджет готовы выделить на внедрение?",
     hint: "Бюджет лежит в эскроу и уходит траншами: оплата только после приёмки KPI.",
@@ -256,6 +266,8 @@ export interface DiagnosticResult {
   compliance: string[];
   anonymizationRequired: boolean;
   kpiText: string;
+  /** Ожидаемый эффект пилота: по умолчанию совпадает с KPI, LLM переписывает его отдельным запросом. */
+  expectedEffect: string;
   targetKpis: Kpi[];
   budget: number;
   technologies: AiTechnology[];
@@ -343,6 +355,9 @@ export function buildDiagnosticResult(answers: DiagnosticAnswers): DiagnosticRes
   const technologies = pickTechnologies(answers);
   const anonymizationRequired = /обезлич|аноним|персональн|152/i.test(constraintsText);
   const technologiesText = technologies.map((tech) => tech.name).join("; ");
+  const extraText = answers.extra?.trim();
+  const extraNote =
+    extraText && extraText.toLowerCase() !== "нет" ? ` Дополнительные требования: ${extraText}.` : "";
 
   return {
     role,
@@ -355,6 +370,7 @@ export function buildDiagnosticResult(answers: DiagnosticAnswers): DiagnosticRes
     compliance: pickCompliance(constraintsText),
     anonymizationRequired,
     kpiText,
+    expectedEffect: kpiText,
     targetKpis: pickKpis(kpiText),
     budget,
     technologies,
@@ -364,7 +380,8 @@ export function buildDiagnosticResult(answers: DiagnosticAnswers): DiagnosticRes
       `Данные и системы: ${dataText}. Ограничения: ${constraintsText}. ` +
       `Рекомендуемые ИИ-технологии: ${technologiesText}. ` +
       `Критерий приёмки: ${kpiText}. ` +
-      `Формат: внедрение 6–8 недель, приёмка KPI по плану/факту, оплата траншами по этапам.`,
+      `Формат: внедрение 6–8 недель, приёмка KPI по плану/факту, оплата траншами по этапам.` +
+      extraNote,
     agentSteps: [
       "Зафиксировали цель, KPI и baseline процесса",
       "Проверили данные и ограничения по ИБ",
@@ -372,6 +389,34 @@ export function buildDiagnosticResult(answers: DiagnosticAnswers): DiagnosticRes
       "Внедрение 6–8 недель на ограниченном контуре",
       "Приёмка KPI и оплата транша по этапу",
     ],
+  };
+}
+
+/**
+ * LLM-суммаризация: черновик ТЗ, рекомендованные технологии и целевые KPI приходят
+ * из FastAPI (`POST /customer/diagnostics/summary`). Все поля необязательны: если
+ * LLM не ответила или ключа нет, шлюз вернёт `null` и остаётся детерминированный
+ * результат.
+ */
+export interface DiagnosticSummary {
+  draftTz: string | null;
+  technologies: AiTechnology[] | null;
+  targetKpis: Kpi[] | null;
+  expectedEffect: string | null;
+}
+
+/** Подменяет ТЗ, технологии, KPI и эффект ответом LLM, сохраняя остальные поля шаблона. */
+export function applyDiagnosticSummary(
+  result: DiagnosticResult,
+  summary: DiagnosticSummary | null,
+): DiagnosticResult {
+  if (!summary) return result;
+  return {
+    ...result,
+    draftTz: summary.draftTz ?? result.draftTz,
+    technologies: summary.technologies ?? result.technologies,
+    targetKpis: summary.targetKpis ?? result.targetKpis,
+    expectedEffect: summary.expectedEffect ?? result.expectedEffect,
   };
 }
 

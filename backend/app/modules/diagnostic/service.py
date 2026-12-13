@@ -5,7 +5,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.di import make_diagnostic_agent
+from app.core.di import make_diagnostic_agent, make_diagnostic_summarizer
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.events import Event
 from app.core.models import OrganizationMember, User
@@ -13,16 +13,25 @@ from app.core.outbox import Outbox
 from app.core.security import get_current_user
 from app.db.session import get_outbox, get_session
 from app.modules.diagnostic.domain.events import DIAGNOSTIC_COMPLETED, LEAD_PUBLISHED
-from app.modules.diagnostic.domain.ports import DiagnosticAgentPort, Message
+from app.modules.diagnostic.domain.ports import (
+    DiagnosticAgentPort,
+    DiagnosticBrief,
+    DiagnosticSummaryPort,
+    Message,
+)
 from app.modules.diagnostic.models import DiagnosticMessage, DiagnosticSession, Lead
 from app.modules.diagnostic.repository import DiagnosticRepository
 from app.modules.diagnostic.schemas import (
     DiagnosticSessionListItem,
     DiagnosticSessionRead,
+    DiagnosticSummaryRead,
+    DiagnosticSummaryRequest,
+    KpiRead,
     LeadCreate,
     LeadRead,
     LeadUpdate,
     MessageRead,
+    TechnologyRead,
 )
 
 
@@ -51,7 +60,10 @@ class DiagnosticService:
 
     async def _history(self, session_id: uuid.UUID) -> list[Message]:
         messages = await self.repo.list_messages(session_id)
-        return [Message(sender=m.sender, content=m.content, created_at=m.created_at) for m in messages]
+        return [
+            Message(sender=m.sender, content=m.content, created_at=m.created_at)
+            for m in messages
+        ]
 
     async def _lead_by_session(self, session_id: uuid.UUID) -> Lead | None:
         return await self.repo.get_lead_by_session(session_id)
@@ -309,6 +321,68 @@ class DiagnosticService:
         return LeadRead.model_validate(lead)
 
 
+class DiagnosticSummaryService:
+    """Суммаризация ответов диагностики: ТЗ, технологии, KPI и эффект четырьмя запросами.
+
+    Запросы идут последовательно (шлюз Polza.ai не любит параллельные вызовы).
+    Если LLM недоступна (нет ключа, не-2xx, невалидный ответ), поля приходят как
+    `None` и фронтенд остаётся на детерминированной схеме — запрос не падает.
+    """
+
+    def __init__(self, summarizer: DiagnosticSummaryPort) -> None:
+        self.summarizer = summarizer
+
+    async def summarize(self, payload: DiagnosticSummaryRequest) -> DiagnosticSummaryRead:
+        brief = DiagnosticBrief(
+            role=payload.role,
+            industry=payload.industry,
+            goal=payload.goal,
+            pain=payload.pain,
+            baseline=payload.baseline,
+            data=payload.data,
+            constraints=payload.constraints,
+            kpis=payload.kpis,
+            extra=payload.extra,
+        )
+        draft_tz = await self.summarizer.draft_tz(brief)
+        suggestions = await self.summarizer.recommend_technologies(brief)
+        kpi_suggestions = await self.summarizer.recommend_kpis(brief)
+        expected_effect = await self.summarizer.expected_effect(brief)
+        technologies = (
+            [
+                TechnologyRead(code=f"llm_{index}", name=item.name, why=item.why)
+                for index, item in enumerate(suggestions, start=1)
+            ]
+            if suggestions
+            else None
+        )
+        target_kpis = (
+            [
+                KpiRead(
+                    code=f"llm_kpi_{index}",
+                    name=item.name,
+                    target=item.target,
+                    unit=item.unit,
+                    weight=item.weight,
+                )
+                for index, item in enumerate(kpi_suggestions, start=1)
+            ]
+            if kpi_suggestions
+            else None
+        )
+        return DiagnosticSummaryRead(
+            source=(
+                "llm"
+                if draft_tz and technologies and target_kpis and expected_effect
+                else "fallback"
+            ),
+            draft_tz=draft_tz,
+            technologies=technologies,
+            target_kpis=target_kpis,
+            expected_effect=expected_effect,
+        )
+
+
 def get_diagnostic_service(
     session: AsyncSession = Depends(get_session),
     outbox: Outbox = Depends(get_outbox),
@@ -317,3 +391,9 @@ def get_diagnostic_service(
     return DiagnosticService(
         session=session, outbox=outbox, agent=make_diagnostic_agent(), user=user
     )
+
+
+def get_diagnostic_summary_service(
+    summarizer: DiagnosticSummaryPort = Depends(make_diagnostic_summarizer),
+) -> DiagnosticSummaryService:
+    return DiagnosticSummaryService(summarizer=summarizer)

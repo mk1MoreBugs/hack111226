@@ -90,3 +90,43 @@ class LeadUpdate(BaseModel):
     constraints: dict | None = None
     baseline: dict | None = None
     target_kpis: list | None = None
+
+
+class DiagnosticSummaryRequest(BaseModel):
+    """Ответы опросника, из которых LLM собирает ТЗ и рекомендованные технологии."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(default="", max_length=500)
+    industry: str = Field(default="", max_length=500)
+    goal: str = Field(default="", max_length=2000)
+    pain: str = Field(default="", max_length=4000)
+    baseline: str = Field(default="", max_length=2000)
+    data: str = Field(default="", max_length=2000)
+    constraints: str = Field(default="", max_length=2000)
+    kpis: str = Field(default="", max_length=2000)
+    extra: str = Field(default="", max_length=2000)
+
+
+class TechnologyRead(BaseModel):
+    code: str
+    name: str
+    why: str
+
+
+class KpiRead(BaseModel):
+    code: str
+    name: str
+    target: float
+    unit: str
+    weight: float = 1.0
+
+
+class DiagnosticSummaryRead(BaseModel):
+    """`source = llm` — все поля пришли из LLM; иначе фронт работает по старой схеме."""
+
+    source: Literal["llm", "fallback"]
+    draft_tz: str | None = None
+    technologies: list[TechnologyRead] | None = None
+    target_kpis: list[KpiRead] | None = None
+    expected_effect: str | None = None

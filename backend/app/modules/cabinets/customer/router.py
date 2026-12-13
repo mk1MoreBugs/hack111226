@@ -2,15 +2,23 @@ import uuid
 
 from fastapi import APIRouter, Depends
 
+from app.core.security import get_current_user
 from app.modules.diagnostic.schemas import (
     AnswerMessage,
     DiagnosticSessionListItem,
     DiagnosticSessionRead,
+    DiagnosticSummaryRead,
+    DiagnosticSummaryRequest,
     LeadCreate,
     LeadRead,
     LeadUpdate,
 )
-from app.modules.diagnostic.service import DiagnosticService, get_diagnostic_service
+from app.modules.diagnostic.service import (
+    DiagnosticService,
+    DiagnosticSummaryService,
+    get_diagnostic_service,
+    get_diagnostic_summary_service,
+)
 from app.modules.matching.schemas import MatchingGenerateRequest, MatchingRead
 from app.modules.matching.service import MatchingService, get_matching_service
 from app.modules.pilots_escrow.schemas import (
@@ -36,6 +44,19 @@ async def start_diagnostic(service: DiagnosticService = Depends(get_diagnostic_s
 @router.get("/diagnostics", response_model=list[DiagnosticSessionListItem])
 async def list_diagnostics(service: DiagnosticService = Depends(get_diagnostic_service)):
     return await service.list_sessions()
+
+
+@router.post(
+    "/diagnostics/summary",
+    response_model=DiagnosticSummaryRead,
+    dependencies=[Depends(get_current_user)],
+)
+async def summarize_diagnostic(
+    payload: DiagnosticSummaryRequest,
+    service: DiagnosticSummaryService = Depends(get_diagnostic_summary_service),
+):
+    """ТЗ, ИИ-технологии и KPI из LLM; при отказе LLM — пустые поля (фолбэк на фронте)."""
+    return await service.summarize(payload)
 
 
 @router.get("/diagnostics/{session_id}", response_model=DiagnosticSessionRead)

@@ -1,5 +1,10 @@
 from app.core.config import settings
-from app.modules.diagnostic.domain.ports import DiagnosticAgentPort, LLMProviderPort
+from app.modules.diagnostic.domain.ports import (
+    DiagnosticAgentPort,
+    DiagnosticSummaryPort,
+    LLMProviderPort,
+)
+from app.modules.diagnostic.infra.giga import GigaChatClient, GigaChatDiagnosticSummarizer
 from app.modules.diagnostic.infra.llm import GigaChatProvider, LlmDiagnosticAgent, YandexGPTProvider
 from app.modules.diagnostic.infra.stub import StubDiagnosticAgent
 from app.modules.learning.domain.ports import LearningRecommendationPort
@@ -23,6 +28,17 @@ def make_diagnostic_agent() -> DiagnosticAgentPort:
     if settings.diagnostic_agent_impl == "llm":
         return LlmDiagnosticAgent(make_llm_provider())
     return StubDiagnosticAgent()
+
+
+def make_diagnostic_summarizer() -> DiagnosticSummaryPort:
+    """Суммаризация ТЗ и технологий: без GIGA_API_KEY адаптер возвращает None."""
+    return GigaChatDiagnosticSummarizer(
+        GigaChatClient(
+            api_key=settings.giga_api_key,
+            api_url=settings.giga_api_url,
+            model=settings.giga_model,
+        )
+    )
 
 
 def make_matching_engine() -> MatchingEnginePort:

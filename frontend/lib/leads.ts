@@ -71,7 +71,7 @@ function profileFor(result: DiagnosticResult): DiagnosticProfileSnapshot {
     compliance: result.compliance,
     technologies: result.technologies,
     draft_tz: result.draftTz,
-    expected_effect: result.kpiText,
+    expected_effect: result.expectedEffect,
     target_kpis: result.targetKpis,
     budget: result.budget,
     agent_steps: result.agentSteps,
@@ -82,7 +82,7 @@ function baselineFor(result: DiagnosticResult): Baseline {
   return {
     process: result.pain,
     current: result.baselineText,
-    expected_effect: result.kpiText,
+    expected_effect: result.expectedEffect,
   };
 }
 

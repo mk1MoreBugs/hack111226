@@ -28,7 +28,7 @@ import type { Lead } from "@/lib/types";
 import { AlignVerticalCenter } from "@mui/icons-material";
 
 const STEPS = [
-  { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "9 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
+  { icon: <SmartToyRoundedIcon />, title: "AI-диагностика", text: "10 вопросов — ИИ-технологии, KPI и черновик ТЗ" },
   { icon: <AutoAwesomeRoundedIcon />, title: "Умный подбор", text: "Ранжирование исполнителей по релевантности задаче" },
   { icon: <AccountBalanceWalletRoundedIcon />, title: "Эскроу", text: "Бюджет в траншах: деньги уходят только после приёмки KPI" },
   { icon: <WorkspacePremiumRoundedIcon />, title: "Кейс", text: "Подтверждённый результат пополняет портфолио исполнителя" },
