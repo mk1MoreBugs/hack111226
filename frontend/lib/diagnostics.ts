@@ -326,11 +326,18 @@ export function pickKpis(kpiText: string): Kpi[] {
   return [{ code: "manual", name: "Снижение ручного труда", target: 30, unit: "%", weight: 1 }];
 }
 
+/**
+ * Обезличивание — самостоятельное требование, а не следствие 152-ФЗ: работа с
+ * персональными данными не означает, что их нужно обезличивать.
+ */
+const ANONYMIZATION_PATTERN = /обезлич|аноним/i;
+
 function pickCompliance(constraintsText: string): string[] {
   const t = constraintsText.toLowerCase();
   const items: string[] = [];
   if (/152|персональн|пдн/.test(t)) items.push("152-ФЗ");
-  if (/иб|безопасн/.test(t)) items.push("ИБ");
+  // «иб» без границ слова матчится внутри «ошибки», «гибкий» и т.п.
+  if (/(^|[^а-яё])иб([^а-яё]|$)|безопасн/.test(t)) items.push("ИБ");
   if (/on-prem|сервер|контур/.test(t)) items.push("on-premise");
   if (/импортозамещ|реестр/.test(t)) items.push("реестр ПО");
   return items;
@@ -353,7 +360,7 @@ export function buildDiagnosticResult(answers: DiagnosticAnswers): DiagnosticRes
   const kpiText = answers.kpis?.trim() || "Снизить ручной труд на 30%";
   const budget = parseBudget(answers.budget);
   const technologies = pickTechnologies(answers);
-  const anonymizationRequired = /обезлич|аноним|персональн|152/i.test(constraintsText);
+  const anonymizationRequired = ANONYMIZATION_PATTERN.test(constraintsText);
   const technologiesText = technologies.map((tech) => tech.name).join("; ");
   const extraText = answers.extra?.trim();
   const extraNote =
