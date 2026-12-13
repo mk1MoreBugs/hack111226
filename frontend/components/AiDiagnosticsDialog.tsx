@@ -187,13 +187,20 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
         open={open}
         onClose={onClose}
         fullScreen={isMobile}
-        maxWidth="sm"
+        // sm (600px) → md (900px): окно в 1.5 раза шире.
+        maxWidth="md"
         fullWidth
         aria-labelledby="ai-diagnostics-title"
+        sx={{
+          // Кнопки модалки ниже ровно в 1.25 раза (44px → 35px, small 30px → 24px):
+          // плотнее футер, больше места результату. Остальной интерфейс не затронут.
+          "& .MuiButton-root": { minHeight: 35, py: 0.5, lineHeight: 1.4 },
+          "& .MuiButton-sizeSmall": { minHeight: 24, py: 0.25 },
+        }}
       >
         <Box
           onKeyDown={handleDialogKeyDown}
-          sx={{ display: "flex", flexDirection: "column", height: isMobile ? "100vh" : "min(760px, 88vh)" }}
+          sx={{ display: "flex", flexDirection: "column", height: isMobile ? "100vh" : "min(1140px, 94vh)" }}
         >
           {/* Header */}
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", p: 2, pb: 1.5 }}>
@@ -393,11 +400,31 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
               </ResultSection>
 
               <ResultSection title="Черновик ТЗ">
-                <Box sx={{ p: 1.75, borderRadius: 3, bgcolor: tokens.surfaceContainer }}>
-                  <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
-                    {result.draftTz}
-                  </Typography>
-                </Box>
+                {/* Редактируемое поле: правка сразу уходит в `draft_tz` при сохранении заявки. */}
+                <TextField
+                  fullWidth
+                  multiline
+                  minRows={6}
+                  maxRows={18}
+                  value={result.draftTz}
+                  onChange={(event) => setResult((prev) => (prev ? { ...prev, draftTz: event.target.value } : prev))}
+                  disabled={saved !== null}
+                  placeholder="Цель, процесс, данные, технологии, критерий приёмки — в свободной форме"
+                  helperText={
+                    saved
+                      ? "Черновик уже сохранён — чтобы править, нажмите «Заново» в шапке."
+                      : "Можно править перед отправкой: текст уходит в заявку как есть."
+                  }
+                  sx={{
+                    "& .MuiOutlinedInput-root": {
+                      alignItems: "flex-start",
+                      borderRadius: 3,
+                      bgcolor: tokens.surfaceContainer,
+                      fontSize: "0.9rem",
+                      lineHeight: 1.55,
+                    },
+                  }}
+                />
               </ResultSection>
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}>
@@ -465,7 +492,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 startIcon={saving === "draft" ? <CircularProgress size={18} color="inherit" /> : <SaveRoundedIcon />}
                 disabled={saving !== null || saved !== null}
                 onClick={() => void handleSave("draft")}
-                sx={{ py: 1.2 }}
               >
                 {saved ? "Черновик сохранён" : "Сохранить черновик"}
               </Button>
@@ -475,7 +501,6 @@ export default function AiDiagnosticsDialog({ open, onClose, role: roleProp }: A
                 startIcon={saving === "published" ? <CircularProgress size={18} color="inherit" /> : <SendRoundedIcon />}
                 disabled={saving !== null || sent}
                 onClick={() => void handleSave("published")}
-                sx={{ py: 1.2 }}
               >
                 {sent ? "Заявка отправлена" : "Отправить заявку"}
               </Button>
