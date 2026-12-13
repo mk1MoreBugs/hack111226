@@ -34,7 +34,9 @@ services:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
     command: ["node", "server.js"]
     ports:
-      - "8080:3000"
+      # Внешний порт сайта. 80 удобнее, если файрвол провайдера открывает только 80/443:
+      #   WEB_PORT=80 в .env — тогда сайт живёт по адресу http://<IP>
+      - "${WEB_PORT:-8080}:3000"
     environment:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0

@@ -355,7 +355,7 @@ class Scorer:
                     f"{format_rub(minimum_f)} с запасом ×{ratio_text}"
                 )
         if pilot_fit >= 1.0:
-            details.append("пилот входит в 10–30% бюджета")
+            details.append("внедрение входит в 10–30% бюджета")
         return raw, details
 
     @staticmethod
